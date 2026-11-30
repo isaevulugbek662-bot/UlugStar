@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Quote } from '../lib/quotes';
+import { useScrollLock } from './ui';
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -41,19 +42,22 @@ export function QuoteText({ quote, step, size = 'lg' }: { quote: Quote; step: nu
 /** O'quvchilar saytga kirishdan oldin ko'radigan salomlashuv oynasi. */
 export function WelcomeQuote({ quote, onEnter }: { quote: Quote; onEnter: () => void }) {
   const step = useStagedReveal(3);
+  useScrollLock(true);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => (e.key === 'Escape' || e.key === 'Enter') && onEnter();
+    // Enter — fokusdagi tugma o'zi bosiladi; bu yerda faqat Escape
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onEnter();
     document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [onEnter]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 px-5 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Ilm haqida hikmat">
-      <div className="w-full max-w-xl rounded-3xl bg-black/45 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-md sm:p-10">
+    <div
+      className="fixed inset-0 z-40 flex overflow-y-auto bg-black/45 px-5 py-16 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ilm haqida hikmat"
+    >
+      <div className="m-auto w-full max-w-xl rounded-3xl bg-black/45 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/15 backdrop-blur-md sm:p-10">
         <div className="mb-6 flex items-center gap-3">
           <img src="/favicon.svg" alt="" className="h-9 w-9 rounded-lg" />
           <div>
@@ -75,7 +79,7 @@ export function WelcomeQuote({ quote, onEnter }: { quote: Quote; onEnter: () => 
         </div>
       </div>
       {step < 3 && (
-        <button onClick={onEnter} className="absolute right-4 top-4 rounded-lg px-3 py-2 text-sm text-white/60 hover:bg-white/10 hover:text-white">
+        <button onClick={onEnter} className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] rounded-lg px-3 py-2 text-sm text-white/60 hover:bg-white/10 hover:text-white">
           O‘tkazib yuborish
         </button>
       )}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { HelpButton, HowToGuide, LEARN_STEP } from '../components/HowToGuide';
 import { RotatingBackground } from '../components/RotatingBackground';
 import { BrandHome, Button, Modal, SiteFooter } from '../components/ui';
@@ -347,6 +347,7 @@ function QuizTab() {
   const [picked, setPicked] = useState<Word | null>(null);
   const [best, setBest] = useState(progress.best);
   const [newRecord, setNewRecord] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   function start() {
     setQuiz(makeQuiz());
@@ -419,10 +420,15 @@ function QuizTab() {
     }
     setPicked(null);
     setN(n + 1);
+    // Telefonda javob tugmasi pastda — keyingi savol tepadan boshlanib ko'rinsin
+    requestAnimationFrame(() => {
+      const el = rootRef.current;
+      if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   return (
-    <div className="space-y-5">
+    <div ref={rootRef} className="scroll-mt-4 space-y-5">
       <div className="flex items-center justify-between text-sm">
         <span className="font-medium">
           Savol {n + 1} / {quiz.length}

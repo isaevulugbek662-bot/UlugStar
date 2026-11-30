@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Slot } from '../lib/api';
 import { formatDayMonth, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/time';
 
@@ -86,31 +87,66 @@ export function SiteFooter() {
   );
 }
 
-export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+/** Ochiq oynalar soni — bir nechta oyna ustma-ust ochilsa, sahifa aylantirish faqat oxirgisi yopilganda qaytadi. */
+let openDialogs = 0;
+
+/** Oyna ochiq paytda orqadagi sahifa siljimaydi. */
+export function useScrollLock(active: boolean) {
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', onKey);
+    if (!active) return;
+    openDialogs++;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      openDialogs = Math.max(0, openDialogs - 1);
+      if (openDialogs === 0) document.body.style.overflow = '';
     };
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-stone-900/50" onClick={onClose} />
-      <div className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:max-w-md sm:rounded-2xl">
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} className="-m-2 rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label="Yopish">
-            ✕
-          </button>
-        </div>
+  }, [active]);
+}
+
+/**
+ * Hamma oynalar uchun yagona qobiq: `document.body` ga portal orqali chiziladi.
+ * Muhim: ota elementda `backdrop-filter` (blur) yoki `transform` bo'lsa, `position: fixed` ekranga emas,
+ * o'sha elementga bog'lanib qoladi — oyna noto'g'ri joyda ochiladi. Portal buni butunlay bartaraf etadi.
+ */
+export function DialogShell({ onClose, label, children, className = '' }: { onClose: () => void; label: string; children: ReactNode; className?: string }) {
+  useScrollLock(true);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+    >
+      <div className="animate-overlay-in absolute inset-0 bg-stone-950/60 backdrop-blur-sm" onClick={onClose} />
+      <div className={`animate-dialog-in relative flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-black/40 ${className}`}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  if (!open) return null;
+  return (
+    <DialogShell onClose={onClose} label={title}>
+      <div className="flex items-center justify-between gap-4 border-b border-stone-100 px-5 py-4">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <button
+          onClick={onClose}
+          className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-stone-800"
+          aria-label="Yopish"
+        >
+          ✕
+        </button>
+      </div>
+      <div className="overflow-y-auto overscroll-contain p-5">{children}</div>
+    </DialogShell>
   );
 }
 
@@ -157,58 +193,6 @@ export function Alert({ kind = 'error', children }: { kind?: 'error' | 'success'
     <div role={kind === 'error' ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm ${s}`}>
       {children}
     </div>
-  );
-}
-
-export function WeekNav({
-  weekStart,
-  onPrev,
-  onNext,
-  canPrev,
-  canNext,
-  onDark = false,
-}: {
-  weekStart: string;
-  onPrev: () => void;
-  onNext: () => void;
-  canPrev: boolean;
-  canNext: boolean;
-  onDark?: boolean;
-}) {
-  const end = new Date(Date.parse(weekStart) + 6 * 86400_000).toISOString().slice(0, 10);
-  const variant = onDark ? 'glass' : 'secondary';
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <Button variant={variant} onClick={onPrev} disabled={!canPrev} aria-label="Oldingi hafta" className="w-11 px-0">
-        ‹
-      </Button>
-      <div className="text-center">
-        <div className={`text-sm ${onDark ? 'text-white/60' : 'text-stone-500'}`}>Hafta</div>
-        <div className={`font-semibold ${onDark ? 'text-white' : ''}`}>
-          {formatDayMonth(weekStart)} – {formatDayMonth(end)}
-        </div>
-      </div>
-      <Button variant={variant} onClick={onNext} disabled={!canNext} aria-label="Keyingi hafta" className="w-11 px-0">
-        ›
-      </Button>
-    </div>
-  );
-}
-
-export function Legend({ onDark = false }: { onDark?: boolean }) {
-  const items = [
-    ['bg-white border-brand-600', 'Bo‘sh — individual dars'],
-    ['bg-indigo-50 border-indigo-400', 'Guruh darsi — joy bor'],
-    ['bg-stone-200 border-stone-300', 'Band / to‘lgan'],
-  ];
-  return (
-    <ul className={`flex flex-wrap gap-x-4 gap-y-2 text-xs ${onDark ? 'text-white/80' : 'text-stone-600'}`}>
-      {items.map(([cls, label]) => (
-        <li key={label} className="flex items-center gap-1.5">
-          <span className={`inline-block h-3.5 w-3.5 rounded border ${cls}`} /> {label}
-        </li>
-      ))}
-    </ul>
   );
 }
 

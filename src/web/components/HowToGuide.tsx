@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { DialogShell } from './ui';
 
 const SEEN_KEY = 'ziya:guide-seen';
 
@@ -50,9 +51,21 @@ const STEPS: Step[] = [
     body: (
       <>
         <p>
-          <b>‹ ›</b> tugmalari bilan haftani almashtiring. Telefonda kerakli <b>kunni</b> tepadagi tugmalardan bosing.
+          <b>Kalendardan</b> kunni bosing — pastda shu kunning vaqtlari chiqadi. <b>‹ ›</b> tugmalari bilan oyni almashtiring.
         </p>
         <Demo>
+          <div className="grid grid-cols-4 gap-1.5 text-center text-sm font-semibold">
+            <span className="rounded-lg bg-emerald-50 py-1.5 text-emerald-900 ring-1 ring-emerald-200">12</span>
+            <span className="rounded-lg bg-indigo-50 py-1.5 text-indigo-900 ring-1 ring-indigo-200">13</span>
+            <span className="rounded-lg bg-rose-50 py-1.5 text-rose-400 line-through ring-1 ring-rose-100">14</span>
+            <span className="rounded-lg bg-stone-200/70 py-1.5 text-stone-400">15</span>
+          </div>
+          <ul className="mb-4 mt-2 space-y-1 text-xs text-stone-600">
+            <li>🟢 <b>Yashil kun</b> — bo‘sh vaqt bor</li>
+            <li>🟣 <b>Binafsha</b> — faqat guruhda joy bor</li>
+            <li>🔴 <b>Qizil</b> — hamma vaqt band</li>
+            <li>⚪ <b>Kulrang</b> — dam olish kuni</li>
+          </ul>
           <div className="grid grid-cols-3 gap-2 text-sm">
             <SlotDemo cls="border-brand-600 bg-white text-brand-800" time="10:00" label="Bo‘sh" />
             <SlotDemo cls="border-indigo-400 bg-indigo-50 text-indigo-900" time="14:00" label="Guruh · 3 joy" />
@@ -170,32 +183,24 @@ export function HowToGuide({ open, onClose, startAt = 0 }: { open: boolean; onCl
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
       if (e.key === 'ArrowRight') setI((x) => Math.min(x + 1, STEPS.length - 1));
       if (e.key === 'ArrowLeft') setI((x) => Math.max(x - 1, 0));
     };
     document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!open) return null;
-  const step = STEPS[i];
-  const last = i === STEPS.length - 1;
-
-  function close() {
+  const close = useCallback(() => {
     markSeen();
     onClose();
-  }
+  }, [onClose]);
+
+  if (!open) return null;
+  const step = STEPS[Math.min(i, STEPS.length - 1)];
+  const last = i >= STEPS.length - 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Qanday foydalanish">
-      <div className="absolute inset-0 bg-stone-950/60 backdrop-blur-sm" onClick={close} />
-      <div className="relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white shadow-2xl sm:max-w-md sm:rounded-3xl">
+    <DialogShell onClose={close} label="Qanday foydalanish">
         <div className="flex items-center justify-between px-5 pt-5">
           <span className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-700">
             Qanday foydalanish · {i + 1}/{STEPS.length}
@@ -242,8 +247,7 @@ export function HowToGuide({ open, onClose, startAt = 0 }: { open: boolean; onCl
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }
 

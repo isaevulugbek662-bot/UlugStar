@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { addDays, todayLocal } from '../src/worker/lib/time';
 import { api, freeSlot, login, scheduleSlots, student } from './helpers';
 
 describe('ochiq jadval API', () => {
@@ -21,9 +22,21 @@ describe('ochiq jadval API', () => {
     expect(booked.status).toBe('busy');
   });
 
+  it('kalendar uchun butun oyni (42 kun) bitta so‘rovda beradi', async () => {
+    const res = await api('/api/schedule?days=42');
+    expect(res.status).toBe(200);
+    expect(res.json.days).toHaveLength(42);
+    // Bron oynasidan (60 kun) keyingi vaqtlar bo'sh ko'rinmaydi
+    const far = await api(`/api/schedule?from=${addDays(todayLocal(), 55)}&days=10`);
+    const beyond = far.json.days.filter((d: { date: string }) => d.date > addDays(todayLocal(), 60));
+    expect(beyond.flatMap((d: { slots: { status: string }[] }) => d.slots).every((s: { status: string }) => s.status !== 'free')).toBe(true);
+  });
+
   it('noto‘g‘ri parametrlarni rad etadi', async () => {
     expect((await api('/api/schedule?from=2026-13-40')).status).toBe(400);
     expect((await api('/api/schedule?days=100')).status).toBe(400);
+    expect((await api('/api/schedule?days=43')).status).toBe(400);
+    expect((await api('/api/schedule?days=0')).status).toBe(400);
     expect((await api('/api/schedule?from=2099-01-01')).status).toBe(400);
   });
 });

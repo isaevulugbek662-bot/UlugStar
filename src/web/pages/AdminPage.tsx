@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { QuoteText, useStagedReveal } from '../components/Quote';
-import { Alert, BrandHome, Button, Field, Modal, PageBackground, SiteFooter, SinceBadge, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Modal, PageBackground, SiteFooter, SinceBadge, dayLabel, inputClass } from '../components/ui';
 import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
-import { WEEKDAYS, addDays, formatFull, formatTime, formatTimeSeoul, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
+import { WEEKDAYS, addDays, formatFull, formatTime, formatTimeSeoul, hhmmToMinutes, minutesToHHMM, todayTashkent } from '../lib/time';
 import { DualTime } from '../components/TimeZones';
+import { MonthCalendar, addMonths, monthGrid } from '../components/MonthCalendar';
 
 type Tab = 'calendar' | 'bookings' | 'groups' | 'hours' | 'daysoff' | 'telegram' | 'quotes';
 
@@ -213,39 +214,68 @@ function QuotesTab() {
 }
 
 // ---------------------------------------------------------------- Jadval (hafta ko'rinishi)
+const HORIZON_DAYS = 60;
+
 function CalendarTab() {
   const today = useMemo(todayTashkent, []);
-  const [weekStart, setWeekStart] = useState(mondayOf(today));
+  const lastDate = addDays(today, HORIZON_DAYS);
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = lastDate.slice(0, 7);
+  const [month, setMonth] = useState(firstMonth);
+  const [active, setActive] = useState<string | null>(today);
   const [creating, setCreating] = useState<Slot | null>(null);
   const { data, error, reload } = useLoader(async () => {
-    const [sched, bookings] = await Promise.all([publicApi.schedule(weekStart, 7), adminApi.bookings('upcoming')]);
-    return { days: sched.days, bookings: bookings.bookings };
-  }, [weekStart]);
+    const grid = monthGrid(month);
+    const from = grid.start < today ? today : grid.start;
+    const to = grid.end > lastDate ? lastDate : grid.end;
+    const count = Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1;
+    const [sched, bookings] = await Promise.all([
+      from <= to ? publicApi.schedule(from, count).then((r) => r.days) : Promise.resolve([] as Day[]),
+      adminApi.bookings('upcoming'),
+    ]);
+    return { month, days: new Map(sched.map((d) => [d.date, d])), bookings: bookings.bookings };
+  }, [month]);
+  // Eski oy ma'lumoti yangi oy yuklanguncha ko'rinmasin
+  const ready = data?.month === month ? data : null;
 
   const byStart = useMemo(() => {
     const m = new Map<string, AdminBooking[]>();
-    for (const b of data?.bookings ?? []) if (b.status === 'confirmed') m.set(b.startsAt, [...(m.get(b.startsAt) ?? []), b]);
+    for (const b of ready?.bookings ?? []) if (b.status === 'confirmed') m.set(b.startsAt, [...(m.get(b.startsAt) ?? []), b]);
     return m;
-  }, [data]);
+  }, [ready]);
+
+  const goMonth = (m: string) => {
+    setMonth(m);
+    setActive(m === firstMonth ? today : `${m}-01`);
+  };
+
+  const d = active ? ready?.days.get(active) : undefined;
 
   return (
-    <div className="space-y-4">
-      <WeekNav
-        weekStart={weekStart}
-        canPrev={weekStart > mondayOf(today)}
-        canNext
-        onPrev={() => setWeekStart(addDays(weekStart, -7))}
-        onNext={() => setWeekStart(addDays(weekStart, 7))}
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,24rem)_1fr]">
+      <MonthCalendar
+        month={month}
+        days={ready?.days ?? null}
+        today={today}
+        lastDate={lastDate}
+        selected={active}
+        onSelect={setActive}
+        canPrev={month > firstMonth}
+        canNext={month < lastMonth}
+        onPrev={() => goMonth(addMonths(month, -1))}
+        onNext={() => goMonth(addMonths(month, 1))}
+        onToday={() => goMonth(firstMonth)}
       />
-      <p className="text-sm text-stone-500">Bo‘sh slotni bosib, shu vaqtga guruh darsi yarating.</p>
+      <div className="space-y-3">
       {error && <Alert>{error}</Alert>}
-      {data && (
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-7 lg:gap-2">
-          {data.days.map((d: Day) => (
-            <section key={d.date} className="rounded-2xl border border-stone-200 bg-white p-3">
-              <h3 className="mb-2 text-sm font-semibold">{dayLabel(d.date, d.weekday, true)}</h3>
-              {d.slots.length === 0 && <p className="py-4 text-center text-xs text-stone-400">{d.dayOff ? 'Dam olish' : 'Dars yo‘q'}</p>}
-              <ul className="space-y-1.5">
+      <p className="text-sm text-stone-500">Bo‘sh slotni bosib, shu vaqtga guruh darsi yarating.</p>
+      {!ready && !error && <div className="h-64 animate-pulse rounded-2xl bg-stone-200/70" />}
+      {ready && active && !d && <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">Kalendardan kunni tanlang.</p>}
+      {ready && d && (
+            <section key={d.date} className="rounded-2xl border border-stone-200 bg-white p-4">
+              <h3 className="mb-3 font-semibold">{dayLabel(d.date, d.weekday)}</h3>
+              {d.slots.length === 0 && <p className="py-4 text-center text-sm text-stone-400">{d.dayOff ? 'Dam olish kuni' : 'Dars yo‘q'}</p>}
+              <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {d.slots.map((s) => {
                   const people = byStart.get(s.startsAt) ?? [];
                   const color =
@@ -261,7 +291,7 @@ function CalendarTab() {
                       <button
                         disabled={s.status !== 'free'}
                         onClick={() => setCreating(s)}
-                        className={`w-full rounded-lg border px-2 py-1.5 text-left text-xs disabled:cursor-default ${color}`}
+                        className={`w-full rounded-xl border px-3 py-2 text-left text-sm disabled:cursor-default ${color}`}
                       >
                         <div className="font-semibold tabular-nums">{formatTime(s.startsAt)}<span className="ml-1 font-normal text-stone-400">· Seul {formatTimeSeoul(s.startsAt, false)}</span></div>
                         {s.group && (
@@ -277,9 +307,8 @@ function CalendarTab() {
                 })}
               </ul>
             </section>
-          ))}
-        </div>
       )}
+      </div>
       <CreateGroupDialog slot={creating} onClose={() => setCreating(null)} onCreated={reload} />
     </div>
   );

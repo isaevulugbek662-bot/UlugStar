@@ -10,6 +10,7 @@ import { groupBookingSchema, individualBookingSchema } from '../lib/validation';
 
 export const BOOKING_HORIZON_DAYS = 60;
 const BOOKINGS_PER_IP_PER_HOUR = 10;
+const MAX_SCHEDULE_DAYS = 42;
 
 const ERROR_MESSAGES: Record<BookingError, [409 | 404 | 429, string]> = {
   slot_taken: [409, 'Kechirasiz, bu vaqt allaqachon band qilingan. Boshqa vaqtni tanlang.'],
@@ -29,7 +30,8 @@ publicRoutes.get('/schedule', async (c) => {
   const from = c.req.query('from') ?? today;
   const days = Number(c.req.query('days') ?? 7);
   if (!isValidDate(from)) throw new HttpError(400, 'Sana noto‘g‘ri');
-  if (!Number.isInteger(days) || days < 1 || days > 14) throw new HttpError(400, 'days 1..14 oralig‘ida bo‘lishi kerak');
+  // 42 kun = kalendardagi 6 haftalik oy to'ri (bitta so'rovda butun oy)
+  if (!Number.isInteger(days) || days < 1 || days > MAX_SCHEDULE_DAYS) throw new HttpError(400, `days 1..${MAX_SCHEDULE_DAYS} oralig‘ida bo‘lishi kerak`);
   if (from < addDays(today, -14) || from > addDays(today, BOOKING_HORIZON_DAYS)) {
     throw new HttpError(400, 'Sana ruxsat etilgan oraliqdan tashqarida');
   }

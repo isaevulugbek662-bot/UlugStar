@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { HelpButton, HowToGuide, guideSeen } from '../components/HowToGuide';
+import { MonthCalendar, addMonths, isBookable, monthGrid, summarizeDay, type DaySummary } from '../components/MonthCalendar';
 import { WelcomeQuote } from '../components/Quote';
 import { RotatingBackground } from '../components/RotatingBackground';
-import { Alert, BrandHome, Button, Field, Legend, Modal, SiteFooter, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Modal, SiteFooter, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
 import { randomQuote } from '../lib/quotes';
-import { addDays, formatTime, mondayOf, seoulParts, todayTashkent } from '../lib/time';
+import { WEEKDAYS, addDays, formatDayMonth, formatTime, seoulParts, todayTashkent, weekdayOf } from '../lib/time';
 import { DualTime, Flag, LiveClocks, formatTimeSeoul } from '../components/TimeZones';
 
 const HORIZON_DAYS = 60;
@@ -37,34 +38,86 @@ export default function StudentPage() {
     if (!guideSeen()) setShowGuide(true);
   }, []);
   const today = useMemo(todayTashkent, []);
-  const firstWeek = mondayOf(today);
-  const [weekStart, setWeekStart] = useState(firstWeek);
-  const [days, setDays] = useState<Day[] | null>(null);
+  const lastDate = addDays(today, HORIZON_DAYS);
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = lastDate.slice(0, 7);
+  const [month, setMonth] = useState(firstMonth);
+  const [days, setDays] = useState<Map<string, Day> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Slot | null>(null);
-  const [activeDay, setActiveDay] = useState<string>(today);
+  const [activeDay, setActiveDay] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Eskirgan javob yangi oyning ustiga yozilib qolmasligi uchun
+  const requestId = useRef(0);
+  const autoAdvance = useRef(true);
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setError(null);
-    try {
-      const res = await publicApi.schedule(weekStart, 7);
-      setDays(res.days);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Jadvalni yuklab bo‘lmadi');
+    const grid = monthGrid(month);
+    const from = grid.start < today ? today : grid.start;
+    const to = grid.end > lastDate ? lastDate : grid.end;
+    if (from > to) {
+      setDays(new Map());
+      return;
     }
-  }, [weekStart]);
+    const count = Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1;
+    try {
+      const res = await publicApi.schedule(from, count);
+      if (id === requestId.current) setDays(new Map(res.days.map((d) => [d.date, d])));
+    } catch (e) {
+      if (id === requestId.current) setError(e instanceof ApiError ? e.message : 'Jadvalni yuklab bo‘lmadi');
+    }
+  }, [month, today, lastDate]);
 
   useEffect(() => {
     setDays(null);
     load();
   }, [load]);
 
-  // Mobil ko'rinishda tanlangan kun hafta ichida bo'lsin
+  // Oy yuklangach: tanlangan kun bo'lmasa — bugun (agar bo'sh vaqt bo'lsa) yoki oydagi birinchi bo'sh kun
   useEffect(() => {
-    if (activeDay < weekStart || activeDay > addDays(weekStart, 6)) setActiveDay(weekStart < today ? today : weekStart);
-  }, [weekStart, today, activeDay]);
+    if (!days) return;
+    const { dates } = monthGrid(month);
+    if (activeDay && dates.includes(activeDay)) return;
+    const open = dates.filter((d) => d >= today && d <= lastDate);
+    const inMonth = open.filter((d) => d.startsWith(month));
+    const kind = (d: string) => summarizeDay(d, days.get(d), today, lastDate).kind;
+    // Birinchi ochilishda joriy oyda yozilish mumkin bo'lgan kun qolmagan bo'lsa — keyingi oyni ochamiz
+    if (autoAdvance.current) {
+      autoAdvance.current = false;
+      if (month === firstMonth && month < lastMonth && !inMonth.some((d) => isBookable(kind(d)))) {
+        setMonth(addMonths(month, 1));
+        return;
+      }
+    }
+    // Oy oxiri bo'lsa (masalan, 30-noyabr), keyingi oyning to'rdagi birinchi kunlari ham hisobga olinadi
+    const pick = inMonth.find((d) => isBookable(kind(d))) ?? open.find((d) => isBookable(kind(d))) ?? inMonth[0] ?? null;
+    setActiveDay(pick);
+  }, [days, month, activeDay, today, lastDate, firstMonth, lastMonth]);
 
-  const canNext = addDays(weekStart, 7) <= addDays(today, HORIZON_DAYS);
+  const selectDay = (date: string) => {
+    setActiveDay(date);
+    // Telefonda kalendar ekranni egallaydi — tanlangan kun vaqtlari ko'rinadigan joyga silliq tushamiz
+    requestAnimationFrame(() => {
+      const el = panelRef.current;
+      if (!el || window.innerWidth >= 1024) return;
+      if (el.getBoundingClientRect().top > window.innerHeight * 0.55) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const goMonth = (m: string) => {
+    autoAdvance.current = false;
+    setMonth(m);
+    setActiveDay(null);
+  };
+
+  const activeData = activeDay ? days?.get(activeDay) : undefined;
+  const activeSummary = activeDay ? summarizeDay(activeDay, activeData, today, lastDate) : null;
+  const nextFree = useMemo(() => {
+    if (!days || !activeDay) return null;
+    return [...days.keys()].sort().find((d) => d > activeDay && isBookable(summarizeDay(d, days.get(d), today, lastDate).kind)) ?? null;
+  }, [days, activeDay, today, lastDate]);
 
   return (
     <>
@@ -77,8 +130,8 @@ export default function StudentPage() {
           subtitle="Koreys tili onlayn darslari"
           onHome={() => {
             setSelected(null);
-            setWeekStart(firstWeek);
-            setActiveDay(today);
+            goMonth(firstMonth);
+            autoAdvance.current = true;
           }}
         />
         <div className="flex shrink-0 items-center gap-2">
@@ -107,28 +160,8 @@ export default function StudentPage() {
         <WordOfDayCard date={today} />
       </div>
 
-      <div className="sticky top-0 z-20 -mx-4 space-y-3 border-b border-white/10 bg-stone-950/55 px-4 py-3 backdrop-blur-md sm:rounded-b-2xl">
-        <WeekNav
-          onDark
-          weekStart={weekStart}
-          canPrev={weekStart > firstWeek}
-          canNext={canNext}
-          onPrev={() => setWeekStart(addDays(weekStart, -7))}
-          onNext={() => setWeekStart(addDays(weekStart, 7))}
-        />
-        <Legend onDark />
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/70">
-          <span className="inline-flex items-center gap-1.5">
-            <Flag country="uz" /> <b className="text-white">10:00</b> — Toshkent vaqti
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Flag country="kr" /> <b className="text-white">14:00</b> — Seul vaqti (+4 soat)
-          </span>
-        </p>
-      </div>
-
       {error && (
-        <div className="mt-4 space-y-3">
+        <div className="mb-4 space-y-3">
           <Alert>{error}</Alert>
           <Button variant="glass" onClick={load}>
             Qayta urinish
@@ -136,38 +169,37 @@ export default function StudentPage() {
         </div>
       )}
 
-      {!days && !error && <ScheduleSkeleton />}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,25rem)_1fr]">
+        <div className="lg:sticky lg:top-4">
+          <MonthCalendar
+            month={month}
+            days={days}
+            today={today}
+            lastDate={lastDate}
+            selected={activeDay}
+            onSelect={selectDay}
+            canPrev={month > firstMonth}
+            canNext={month < lastMonth}
+            onPrev={() => goMonth(addMonths(month, -1))}
+            onNext={() => goMonth(addMonths(month, 1))}
+            onToday={() => goMonth(firstMonth)}
+          />
+        </div>
 
-      {days && (
-        <>
-          {/* Mobil: kun tanlash */}
-          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 lg:hidden">
-            {days.map((d) => {
-              const free = d.slots.filter((s) => s.status === 'free' || s.status === 'group').length;
-              const active = d.date === activeDay;
-              return (
-                <button
-                  key={d.date}
-                  onClick={() => setActiveDay(d.date)}
-                  className={`flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 text-sm shadow-sm ${
-                    active ? 'border-brand-600 bg-brand-700 text-white' : 'border-white/40 bg-white/90 backdrop-blur'
-                  }`}
-                >
-                  <span className="font-medium">{dayLabel(d.date, d.weekday, true).split(',')[0]}</span>
-                  <span className={active ? 'text-brand-100' : 'text-stone-500'}>{d.date.slice(8)}</span>
-                  <span className={`mt-1 h-1.5 w-1.5 rounded-full ${free ? (active ? 'bg-white' : 'bg-brand-600') : 'bg-transparent'}`} />
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-4 grid gap-4 lg:grid-cols-7 lg:gap-2">
-            {days.map((d) => (
-              <DayColumn key={d.date} day={d} hiddenOnMobile={d.date !== activeDay} onPick={setSelected} />
-            ))}
-          </div>
-        </>
-      )}
+        <div ref={panelRef} className="scroll-mt-4">
+          <DayPanel
+            date={activeDay}
+            day={activeData}
+            summary={activeSummary}
+            loading={!days && !error}
+            nextFree={nextFree}
+            canNextMonth={month < lastMonth}
+            onNextFree={selectDay}
+            onNextMonth={() => goMonth(addMonths(month, 1))}
+            onPick={setSelected}
+          />
+        </div>
+      </div>
 
       <BookingDialog slot={selected} onClose={() => setSelected(null)} onBooked={load} />
 
@@ -177,18 +209,115 @@ export default function StudentPage() {
   );
 }
 
-function DayColumn({ day, hiddenOnMobile, onPick }: { day: Day; hiddenOnMobile: boolean; onPick: (s: Slot) => void }) {
+/** Tanlangan kunning vaqtlari (kalendar ostida / yonida). */
+function DayPanel({
+  date,
+  day,
+  summary,
+  loading,
+  nextFree,
+  canNextMonth,
+  onNextFree,
+  onNextMonth,
+  onPick,
+}: {
+  date: string | null;
+  day: Day | undefined;
+  summary: DaySummary | null;
+  loading: boolean;
+  nextFree: string | null;
+  canNextMonth: boolean;
+  onNextFree: (date: string) => void;
+  onNextMonth: () => void;
+  onPick: (s: Slot) => void;
+}) {
+  const card = 'rounded-3xl bg-white/95 p-4 shadow-2xl shadow-black/25 ring-1 ring-white/40 backdrop-blur sm:p-5';
+
+  if (loading || (date && !day && summary?.kind === 'loading')) {
+    return (
+      <section className={card} aria-busy="true" aria-label="Yuklanmoqda">
+        <div className="h-6 w-48 animate-pulse rounded-lg bg-stone-200" />
+        <div className="mt-2 h-4 w-32 animate-pulse rounded-lg bg-stone-100" />
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="h-[5.5rem] animate-pulse rounded-2xl bg-stone-100" />
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  if (!date || !summary) {
+    return (
+      <section className={`${card} text-center`}>
+        <div className="text-4xl" aria-hidden="true">
+          🗓️
+        </div>
+        <p className="mt-2 font-semibold">Bu oyda yozilish mumkin bo‘lgan kun yo‘q</p>
+        {canNextMonth && (
+          <Button className="mt-4" onClick={onNextMonth}>
+            Keyingi oyga o‘tish →
+          </Button>
+        )}
+      </section>
+    );
+  }
+
+  const slots = day?.slots ?? [];
+  const bookable = summary.kind === 'free' || summary.kind === 'group';
+  const empty = {
+    off: ['🌿', 'Dam olish kuni', 'Bu kuni dars o‘tilmaydi.'],
+    full: ['🔒', 'Bu kun to‘liq band', 'Hamma vaqtlar band qilingan.'],
+    past: ['⌛', 'Bu kunning vaqtlari o‘tib ketgan', ''],
+  } as const;
+  const emptyInfo = !bookable && summary.kind in empty ? empty[summary.kind as keyof typeof empty] : null;
+
   return (
-    <section className={`${hiddenOnMobile ? 'hidden lg:block' : ''} rounded-2xl border border-white/50 bg-white/95 p-3 shadow-xl shadow-black/20 backdrop-blur`}>
-      <h3 className="mb-3 text-sm font-semibold">
-        <span className="lg:hidden">{dayLabel(day.date, day.weekday)}</span>
-        <span className="hidden lg:inline">{dayLabel(day.date, day.weekday, true)}</span>
-      </h3>
-      {day.dayOff || day.slots.length === 0 ? (
-        <p className="rounded-xl bg-stone-50 px-3 py-6 text-center text-sm text-stone-500">{day.dayOff ? 'Dam olish kuni' : 'Dars yo‘q'}</p>
+    <section className={card} aria-live="polite">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">{WEEKDAYS[weekdayOf(date)]}</p>
+          <h2 className="text-2xl font-bold tracking-tight text-stone-900">{formatDayMonth(date)}</h2>
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-xs font-medium">
+          {summary.free > 0 && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-800 ring-1 ring-emerald-200">{summary.free} ta bo‘sh vaqt</span>}
+          {summary.seats > 0 && <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-800 ring-1 ring-indigo-200">Guruhda {summary.seats} joy</span>}
+        </div>
+      </header>
+
+      {bookable && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
+          <span className="inline-flex items-center gap-1.5">
+            <Flag country="uz" /> <b className="text-stone-900">katta</b> — Toshkent vaqti
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Flag country="kr" /> <b className="text-stone-900">kichik</b> — Seul vaqti (+4 soat)
+          </span>
+        </p>
+      )}
+
+      {emptyInfo ? (
+        <div className="mt-4 rounded-2xl bg-stone-50 px-4 py-8 text-center">
+          <div className="text-4xl" aria-hidden="true">
+            {emptyInfo[0]}
+          </div>
+          <p className="mt-2 font-semibold text-stone-800">{emptyInfo[1]}</p>
+          {emptyInfo[2] && <p className="mt-1 text-sm text-stone-500">{emptyInfo[2]}</p>}
+          {nextFree ? (
+            <Button className="mt-4" onClick={() => onNextFree(nextFree)}>
+              Eng yaqin bo‘sh kun: {formatDayMonth(nextFree)} →
+            </Button>
+          ) : (
+            canNextMonth && (
+              <Button className="mt-4" variant="secondary" onClick={onNextMonth}>
+                Keyingi oyga o‘tish →
+              </Button>
+            )
+          )}
+        </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1">
-          {day.slots.map((s) => {
+        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          {slots.map((s) => {
             const clickable = s.status === 'free' || s.status === 'group';
             return (
               <li key={s.startsAt}>
@@ -196,19 +325,19 @@ function DayColumn({ day, hiddenOnMobile, onPick }: { day: Day; hiddenOnMobile: 
                   disabled={!clickable}
                   onClick={() => onPick(s)}
                   aria-label={`Toshkent ${formatTime(s.startsAt)}, Seul ${formatTimeSeoul(s.startsAt)} — ${slotLabel(s)}`}
-                  className={`flex w-full flex-col items-start rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed ${slotClasses(s)}`}
+                  className={`flex h-full w-full flex-col items-start rounded-2xl border-2 px-3 py-2.5 text-left transition active:scale-[0.97] disabled:cursor-not-allowed disabled:active:scale-100 ${slotClasses(s)}`}
                 >
-                  <span className="flex items-center gap-1.5 text-base font-semibold tabular-nums">
+                  <span className="flex items-center gap-1.5 text-lg font-bold tabular-nums leading-tight">
                     <Flag country="uz" className="h-2.5 w-[15px]" />
                     {formatTime(s.startsAt)}
                   </span>
                   <span className="flex items-center gap-1.5 text-xs tabular-nums opacity-80">
                     <Flag country="kr" className="h-2.5 w-[15px]" />
                     {formatTimeSeoul(s.startsAt, false)}
-                    {seoulParts(s.startsAt).date !== day.date && <span className="text-[10px]">+1 kun</span>}
+                    {seoulParts(s.startsAt).date !== date && <span className="text-[10px]">+1 kun</span>}
                   </span>
-                  <span className="mt-0.5 text-xs">{slotLabel(s)}</span>
-                  {s.group && s.status === 'group' && <span className="mt-0.5 line-clamp-1 text-xs opacity-80">{s.group.title}</span>}
+                  <span className="mt-1 text-xs font-medium">{slotLabel(s)}</span>
+                  {s.group && s.status === 'group' && <span className="line-clamp-1 text-xs opacity-80">{s.group.title}</span>}
                 </button>
               </li>
             );
@@ -244,16 +373,6 @@ function WordOfDayCard({ date }: { date: string }) {
         Ko‘proq so‘z o‘rganish →
       </a>
     </section>
-  );
-}
-
-function ScheduleSkeleton() {
-  return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-7 lg:gap-2" aria-busy="true" aria-label="Yuklanmoqda">
-      {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className={`${i > 0 ? 'hidden lg:block' : ''} h-64 animate-pulse rounded-2xl bg-white/20`} />
-      ))}
-    </div>
   );
 }
 
