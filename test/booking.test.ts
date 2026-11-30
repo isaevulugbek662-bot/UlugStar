@@ -104,6 +104,69 @@ describe('individual bron', () => {
   });
 });
 
+describe('o‘quvchi bo‘sh vaqtda guruh ochadi (individual yoki guruhni tanlash)', () => {
+  it('bo‘sh vaqtda guruh ochiladi, keyingi o‘quvchi shu guruhga qo‘shiladi', async () => {
+    const slot = await freeSlot(0);
+    const a = await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(900) } });
+    expect(a.status).toBe(201);
+    expect(a.json.booking).toMatchObject({ type: 'group', title: 'Koreys tili — guruh', startsAt: slot });
+
+    const s1 = (await scheduleSlots()).find((s) => s.startsAt === slot)!;
+    expect(s1.status).toBe('group');
+    expect(s1.group).toMatchObject({ capacity: 6, remaining: 5 });
+
+    // Ikkinchi o'quvchi ham "Guruh" ni tanlaydi — yangi dars emas, o'sha guruhga qo'shiladi
+    const b = await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(901) } });
+    expect(b.status).toBe(201);
+    const lessons = await env.DB.prepare(`SELECT COUNT(*) AS n FROM lessons WHERE starts_at = ? AND status = 'active'`).bind(slot).first<{ n: number }>();
+    expect(lessons?.n).toBe(1);
+    expect((await scheduleSlots()).find((s) => s.startsAt === slot)!.group?.remaining).toBe(4);
+
+    // Shu odam ikkinchi marta yozila olmaydi, individual ham bo'lmaydi
+    expect((await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(900) } })).json.code).toBe('already_booked');
+    expect((await api('/api/bookings/individual', { body: { startsAt: slot, ...student(902) } })).status).toBe(409);
+  });
+
+  it('individual band qilingan vaqtda guruh ochib bo‘lmaydi', async () => {
+    const slot = await freeSlot(0);
+    expect((await api('/api/bookings/individual', { body: { startsAt: slot, ...student(910) } })).status).toBe(201);
+    const res = await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(911) } });
+    expect(res.status).toBe(409);
+    expect(res.json.code).toBe('slot_taken');
+  });
+
+  it('PARALLEL: 10 ta o‘quvchi bir vaqtda guruh ochmoqchi — bitta guruh, aynan 6 ta joy', async () => {
+    const slot = await freeSlot(0);
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => api('/api/bookings/open-group', { body: { startsAt: slot, ...student(920 + i) } })),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(6);
+    expect(results.filter((r) => r.json?.code === 'lesson_full')).toHaveLength(4);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM lessons WHERE starts_at = ? AND status = 'active'`).bind(slot).first<{ n: number }>();
+    expect(n?.n).toBe(1);
+  });
+
+  it('PARALLEL: individual va guruh so‘rovlari aralash — vaqt faqat bitta turga beriladi', async () => {
+    const slot = await freeSlot(0);
+    const reqs = Array.from({ length: 10 }, (_, i) =>
+      api(i % 2 ? '/api/bookings/individual' : '/api/bookings/open-group', { body: { startsAt: slot, ...student(940 + i) } }),
+    );
+    const results = await Promise.all(reqs);
+    const ok = results.filter((r) => r.status === 201).map((r) => r.json.booking.type as string);
+    const types = new Set(ok);
+    expect(types.size).toBe(1);
+    if (types.has('individual')) expect(ok).toHaveLength(1);
+    const rows = await env.DB.prepare(
+      `SELECT l.type, COUNT(b.id) AS n FROM lessons l LEFT JOIN bookings b ON b.lesson_id = l.id AND b.status = 'confirmed'
+        WHERE l.starts_at = ? AND l.status = 'active' GROUP BY l.id`,
+    )
+      .bind(slot)
+      .all<{ type: string; n: number }>();
+    expect(rows.results).toHaveLength(1);
+    expect(rows.results[0].n).toBe(ok.length);
+  });
+});
+
 describe('guruh darslari', () => {
   async function createGroup(capacity: number, skip = 0) {
     const cookie = await login();

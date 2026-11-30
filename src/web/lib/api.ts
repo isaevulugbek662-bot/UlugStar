@@ -65,6 +65,8 @@ export const publicApi = {
   schedule: (from: string, days = 7) => request<ScheduleResponse>(`/api/schedule?from=${from}&days=${days}`),
   bookIndividual: (body: { startsAt: string; name: string; phone: string; website?: string }) =>
     request<{ booking: Booking }>('/api/bookings/individual', { method: 'POST', json: body }),
+  openGroup: (body: { startsAt: string; name: string; phone: string; website?: string }) =>
+    request<{ booking: Booking }>('/api/bookings/open-group', { method: 'POST', json: body }),
   joinGroup: (body: { lessonId: number; name: string; phone: string; website?: string }) =>
     request<{ booking: Booking }>('/api/bookings/group', { method: 'POST', json: body }),
 };

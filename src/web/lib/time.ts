@@ -40,6 +40,38 @@ export function formatFull(iso: string): string {
   return `${WEEKDAYS[weekdayOf(date)]}, ${formatDayMonth(date)}, ${time}`;
 }
 
+// ---------------------------------------------------------------- Seul (Janubiy Koreya) vaqti
+/** Janubiy Koreyadagi o'quvchilar uchun: Asia/Seoul (UTC+9), Toshkentdan 4 soat oldinda. */
+export const SEOUL_TZ = 'Asia/Seoul';
+
+const seoulFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: SEOUL_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+export function seoulParts(iso: string) {
+  const p = Object.fromEntries(seoulFmt.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+
+/** Seul vaqti "14:00"; agar Seulda boshqa kun bo'lsa — "(ertasi kuni)" qo'shiladi. */
+export function formatTimeSeoul(iso: string, withDayNote = true): string {
+  const s = seoulParts(iso);
+  const t = tashkentParts(iso);
+  return withDayNote && s.date !== t.date ? `${s.time} (ertasi kuni)` : s.time;
+}
+
+/** "Seshanba, 1-dekabr, 14:00" — Seul vaqti bo'yicha. */
+export function formatFullSeoul(iso: string): string {
+  const { date, time } = seoulParts(iso);
+  return `${WEEKDAYS[weekdayOf(date)]}, ${formatDayMonth(date)}, ${time}`;
+}
+
 export function addDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);

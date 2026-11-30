@@ -75,15 +75,21 @@ const STEPS: Step[] = [
         <ol className="list-decimal space-y-1.5 pl-5">
           <li>Bo‘sh yoki guruh vaqtini bosing.</li>
           <li>
-            <b>Ismingiz</b> va <b>telefon raqamingizni</b> yozing.
+            Dars turini belgilang: <b>👤 Individual</b> (faqat siz) yoki <b>👥 Guruh</b> (boshqalar ham qo‘shiladi).
           </li>
           <li>
-            <b>«Tasdiqlash»</b> tugmasini bosing.
+            <b>Ismingiz</b> va <b>telefon raqamingizni</b> yozing — 🇺🇿 +998 yoki 🇰🇷 +82 ni tanlang.
+          </li>
+          <li>
+            <b>«Yozilish»</b> tugmasini bosing.
           </li>
         </ol>
         <Demo>
           <p className="text-sm">
-            ✅ Bron <b>darhol tasdiqlanadi</b>, o‘qituvchi siz bilan telefon orqali bog‘lanadi. Dars <b>60 daqiqa</b>, vaqtlar <b>Toshkent vaqti</b> bo‘yicha.
+            ✅ Bron <b>darhol tasdiqlanadi</b>, o‘qituvchi siz bilan bog‘lanadi. Dars <b>60 daqiqa</b>.
+          </p>
+          <p className="mt-2 text-sm">
+            🕘 Har bir vaqt ikki xil ko‘rsatiladi: <b>Toshkent</b> va <b>Seul</b> (Koreya 4 soat oldinda). Koreyada bo‘lsangiz — Seul vaqtiga qarang.
           </p>
           <p className="mt-2 text-xs text-stone-500">🔒 Ismingiz va raqamingizni faqat o‘qituvchi ko‘radi.</p>
         </Demo>

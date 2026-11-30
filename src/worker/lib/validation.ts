@@ -9,6 +9,11 @@ export function normalizePhone(raw: string): string | null {
   if (trimmed.startsWith('00')) digits = digits.slice(2);
   if (digits.length === 9 && !trimmed.startsWith('+')) digits = `998${digits}`;
   if (digits.startsWith('998') && digits.length !== 12) return null;
+  // Janubiy Koreya: +82 dan keyin mahalliy "0" yozilmaydi (+82 10 1234 5678)
+  if (digits.startsWith('820')) digits = `82${digits.slice(3)}`;
+  if (digits.startsWith('82') && (digits.length < 10 || digits.length > 12)) return null;
+  // Mamlakat kodisiz mahalliy raqam (masalan, 010...) — qaysi davlat ekani noma'lum
+  if (digits.startsWith('0')) return null;
   if (digits.length < 8 || digits.length > 15) return null;
   return `+${digits}`;
 }
@@ -36,7 +41,7 @@ export const phoneSchema = z
   .transform((v, ctx) => {
     const p = normalizePhone(v);
     if (!p) {
-      ctx.addIssue({ code: 'custom', message: 'Telefon raqami noto‘g‘ri. Masalan: +998 90 123 45 67' });
+      ctx.addIssue({ code: 'custom', message: 'Telefon raqami noto‘g‘ri. Masalan: +998 90 123 45 67 yoki +82 10 1234 5678' });
       return z.NEVER;
     }
     return p;
@@ -79,6 +84,11 @@ export const groupLessonSchema = z.object({
     .transform(cleanText)
     .pipe(z.string().min(2, 'Nomi juda qisqa').max(100, 'Nomi juda uzun').regex(/^[^<>]*$/, 'Nomida < > belgilari bo‘lmasin')),
   capacity: z.number().int().min(2, 'Sig‘im kamida 2').max(50, 'Sig‘im ko‘pi bilan 50'),
+});
+
+export const groupDefaultsSchema = z.object({
+  groupCapacity: groupLessonSchema.shape.capacity,
+  groupTitle: groupLessonSchema.shape.title,
 });
 
 export const groupLessonUpdateSchema = z.object({

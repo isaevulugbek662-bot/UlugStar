@@ -90,6 +90,83 @@ export async function bookIndividual(db: D1Database, input: Input & { startsAt: 
   return { ok: true, bookingId: row.id, lesson: await lessonSummary(db, row.lesson_id) };
 }
 
+export interface GroupDefaults {
+  capacity: number;
+  title: string;
+}
+
+export async function loadGroupDefaults(db: D1Database): Promise<GroupDefaults> {
+  const { results } = await db
+    .prepare(`SELECT key, value FROM settings WHERE key IN ('group_default_capacity', 'group_default_title')`)
+    .all<{ key: string; value: string }>();
+  const map = new Map(results.map((r) => [r.key, r.value]));
+  const capacity = Number(map.get('group_default_capacity'));
+  return {
+    capacity: Number.isInteger(capacity) && capacity >= 2 && capacity <= 50 ? capacity : 6,
+    title: map.get('group_default_title') || 'Koreys tili — guruh',
+  };
+}
+
+/**
+ * O'quvchi bo'sh vaqtda "Guruh" ni tanlaydi: shu vaqtda guruh bo'lmasa — ochiladi (sig'im va nom
+ * admin sozlamasidan), bo'lsa — mavjud guruhga qo'shiladi. Hammasi bitta tranzaksiyada (batch):
+ *  1) shu vaqtdagi bo'sh (bronsiz) individual yozuv bekor qilinadi;
+ *  2) faol dars bo'lmasa guruh yaratiladi (UNIQUE indeks poygani to'xtatadi);
+ *  3) bron faqat guruh bo'lsa, joy bo'lsa va shu raqam hali yozilmagan bo'lsa qo'shiladi.
+ */
+export async function openOrJoinGroupAt(
+  db: D1Database,
+  input: Input & { startsAt: string; defaults: GroupDefaults },
+): Promise<BookingResult> {
+  const nowIso = input.now.toISOString();
+  if ((await upcomingCount(db, input.phone, nowIso)) >= MAX_UPCOMING_PER_PHONE) {
+    return { ok: false, error: 'too_many_bookings' };
+  }
+
+  const [, , inserted] = await db.batch<{ id: number; lesson_id: number }>([
+    db
+      .prepare(
+        `UPDATE lessons SET status = 'cancelled'
+          WHERE starts_at = ?1 AND status = 'active' AND type = 'individual'
+            AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.lesson_id = lessons.id AND b.status = 'confirmed')`,
+      )
+      .bind(input.startsAt),
+    db
+      .prepare(
+        `INSERT INTO lessons (type, title, starts_at, capacity)
+         SELECT 'group', ?2, ?1, ?3
+          WHERE NOT EXISTS (SELECT 1 FROM lessons WHERE starts_at = ?1 AND status = 'active')`,
+      )
+      .bind(input.startsAt, input.defaults.title, input.defaults.capacity),
+    db
+      .prepare(
+        `INSERT INTO bookings (lesson_id, student_name, phone)
+         SELECT l.id, ?2, ?3 FROM lessons l
+          WHERE l.starts_at = ?1 AND l.status = 'active' AND l.type = 'group'
+            AND (SELECT COUNT(*) FROM bookings b WHERE b.lesson_id = l.id AND b.status = 'confirmed') < l.capacity
+            AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.lesson_id = l.id AND b.phone = ?3 AND b.status = 'confirmed')
+         RETURNING id, lesson_id`,
+      )
+      .bind(input.startsAt, input.name, input.phone),
+  ]);
+
+  const row = inserted.results[0];
+  if (row) return { ok: true, bookingId: row.id, lesson: await lessonSummary(db, row.lesson_id) };
+
+  const l = await db
+    .prepare(
+      `SELECT l.type, l.capacity,
+              (SELECT COUNT(*) FROM bookings b WHERE b.lesson_id = l.id AND b.status = 'confirmed') AS booked,
+              EXISTS (SELECT 1 FROM bookings b WHERE b.lesson_id = l.id AND b.phone = ?2 AND b.status = 'confirmed') AS mine
+         FROM lessons l WHERE l.starts_at = ?1 AND l.status = 'active'`,
+    )
+    .bind(input.startsAt, input.phone)
+    .first<{ type: string; capacity: number; booked: number; mine: number }>();
+  if (!l || l.type !== 'group') return { ok: false, error: 'slot_taken' };
+  if (l.mine) return { ok: false, error: 'already_booked' };
+  return { ok: false, error: 'lesson_full' };
+}
+
 export async function joinGroup(db: D1Database, input: Input & { lessonId: number }): Promise<BookingResult> {
   const nowIso = input.now.toISOString();
   if ((await upcomingCount(db, input.phone, nowIso)) >= MAX_UPCOMING_PER_PHONE) {

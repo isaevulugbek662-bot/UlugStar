@@ -14,7 +14,8 @@ import { clientIp, hitRateLimit, resetRateLimit } from '../lib/rateLimit';
 import { isScheduledSlot, loadScheduleConfig } from '../lib/schedule';
 import { fetchRecentChats, sendTelegram } from '../lib/telegram';
 import { isValidDate } from '../lib/time';
-import { dayOffSchema, groupLessonSchema, groupLessonUpdateSchema, loginSchema, rulesSchema } from '../lib/validation';
+import { dayOffSchema, groupDefaultsSchema, groupLessonSchema, groupLessonUpdateSchema, loginSchema, rulesSchema } from '../lib/validation';
+import { loadGroupDefaults } from '../lib/booking';
 
 const LOGIN_ATTEMPTS = 5;
 const LOGIN_WINDOW_SEC = 15 * 60;
@@ -251,6 +252,25 @@ adminRoutes.delete('/days-off/:date', async (c) => {
   const date = c.req.param('date');
   if (!isValidDate(date)) throw new HttpError(400, 'Sana noto‘g‘ri');
   await c.env.DB.prepare('DELETE FROM days_off WHERE date = ?').bind(date).run();
+  return c.json({ ok: true });
+});
+
+// --- O'quvchi ochadigan guruhlar uchun standart sig'im va nom
+adminRoutes.get('/settings', async (c) => {
+  const d = await loadGroupDefaults(c.env.DB);
+  return c.json({ groupCapacity: d.capacity, groupTitle: d.title });
+});
+
+adminRoutes.put('/settings', async (c) => {
+  const body = await parseJson(c, groupDefaultsSchema);
+  await c.env.DB.batch([
+    c.env.DB.prepare(`INSERT INTO settings (key, value) VALUES ('group_default_capacity', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).bind(
+      String(body.groupCapacity),
+    ),
+    c.env.DB.prepare(`INSERT INTO settings (key, value) VALUES ('group_default_title', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`).bind(
+      body.groupTitle,
+    ),
+  ]);
   return c.json({ ok: true });
 });
 

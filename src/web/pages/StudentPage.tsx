@@ -7,7 +7,8 @@ import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
 import { randomQuote } from '../lib/quotes';
-import { addDays, formatFull, formatTime, mondayOf, todayTashkent } from '../lib/time';
+import { addDays, formatTime, mondayOf, seoulParts, todayTashkent } from '../lib/time';
+import { DualTime, Flag, LiveClocks, formatTimeSeoul } from '../components/TimeZones';
 
 const HORIZON_DAYS = 60;
 const WELCOME_KEY = 'ziya:welcome-seen';
@@ -98,8 +99,10 @@ export default function StudentPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/90">Yangi tilga eshik</p>
           <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Darsga yoziling</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
-            Bo‘sh vaqtni tanlang — individual dars yoki ochiq guruhga qo‘shiling. Har bir dars 60 daqiqa. Vaqtlar Toshkent vaqti bo‘yicha.
+            Bo‘sh vaqtni tanlang va <b>individual</b> yoki <b>guruh</b> darsini belgilang. Har bir dars 60 daqiqa. Vaqtlar O‘zbekiston va Janubiy Koreya
+            soatida ko‘rsatiladi.
           </p>
+          <LiveClocks className="mt-4" />
         </section>
         <WordOfDayCard date={today} />
       </div>
@@ -114,6 +117,14 @@ export default function StudentPage() {
           onNext={() => setWeekStart(addDays(weekStart, 7))}
         />
         <Legend onDark />
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/70">
+          <span className="inline-flex items-center gap-1.5">
+            <Flag country="uz" /> <b className="text-white">10:00</b> — Toshkent vaqti
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Flag country="kr" /> <b className="text-white">14:00</b> — Seul vaqti (+4 soat)
+          </span>
+        </p>
       </div>
 
       {error && (
@@ -184,11 +195,19 @@ function DayColumn({ day, hiddenOnMobile, onPick }: { day: Day; hiddenOnMobile: 
                 <button
                   disabled={!clickable}
                   onClick={() => onPick(s)}
-                  aria-label={`${formatTime(s.startsAt)} — ${slotLabel(s)}`}
+                  aria-label={`Toshkent ${formatTime(s.startsAt)}, Seul ${formatTimeSeoul(s.startsAt)} — ${slotLabel(s)}`}
                   className={`flex w-full flex-col items-start rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed ${slotClasses(s)}`}
                 >
-                  <span className="text-base font-semibold tabular-nums">{formatTime(s.startsAt)}</span>
-                  <span className="text-xs">{slotLabel(s)}</span>
+                  <span className="flex items-center gap-1.5 text-base font-semibold tabular-nums">
+                    <Flag country="uz" className="h-2.5 w-[15px]" />
+                    {formatTime(s.startsAt)}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs tabular-nums opacity-80">
+                    <Flag country="kr" className="h-2.5 w-[15px]" />
+                    {formatTimeSeoul(s.startsAt, false)}
+                    {seoulParts(s.startsAt).date !== day.date && <span className="text-[10px]">+1 kun</span>}
+                  </span>
+                  <span className="mt-0.5 text-xs">{slotLabel(s)}</span>
                   {s.group && s.status === 'group' && <span className="mt-0.5 line-clamp-1 text-xs opacity-80">{s.group.title}</span>}
                 </button>
               </li>
@@ -238,9 +257,18 @@ function ScheduleSkeleton() {
   );
 }
 
+type LessonChoice = 'individual' | 'group';
+
+const COUNTRIES = [
+  { id: 'uz', code: '+998', label: 'O‘zbekiston', placeholder: '90 123 45 67' },
+  { id: 'kr', code: '+82', label: 'Koreya', placeholder: '10 1234 5678' },
+] as const;
+
 function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose: () => void; onBooked: () => void }) {
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+998 ');
+  const [country, setCountry] = useState<'uz' | 'kr'>('uz');
+  const [phoneLocal, setPhoneLocal] = useState('');
+  const [choice, setChoice] = useState<LessonChoice>('individual');
   const [website, setWebsite] = useState(''); // honeypot
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -250,6 +278,7 @@ function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose
     if (slot) {
       setError(null);
       setDone(null);
+      setChoice('individual');
     }
   }, [slot]);
 
@@ -259,19 +288,26 @@ function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose
   }, [done, onBooked, onClose]);
 
   if (!slot) return null;
-  const isGroup = slot.status === 'group';
+  const existingGroup = slot.status === 'group';
+  const type: LessonChoice = existingGroup ? 'group' : choice;
+  const cc = COUNTRIES.find((c) => c.id === country)!;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!slot) return;
     setError(null);
+    const local = phoneLocal.replace(/\D/g, '').replace(/^0/, '');
     if (name.trim().length < 2) return setError('Ismingizni kiriting');
-    if (phone.replace(/\D/g, '').length < 9) return setError('Telefon raqamingizni to‘liq kiriting');
+    if (local.length < 8) return setError('Telefon raqamingizni to‘liq kiriting');
+    const phone = `${cc.code} ${local}`;
+    const payload = { name, phone, website: website || undefined };
     setBusy(true);
     try {
-      const res = isGroup
-        ? await publicApi.joinGroup({ lessonId: slot.group!.id, name, phone, website: website || undefined })
-        : await publicApi.bookIndividual({ startsAt: slot.startsAt, name, phone, website: website || undefined });
+      const res = existingGroup
+        ? await publicApi.joinGroup({ lessonId: slot.group!.id, ...payload })
+        : choice === 'group'
+          ? await publicApi.openGroup({ startsAt: slot.startsAt, ...payload })
+          : await publicApi.bookIndividual({ startsAt: slot.startsAt, ...payload });
       setDone(res.booking);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Xatolik yuz berdi');
@@ -281,23 +317,27 @@ function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose
     }
   }
 
+  const title = done ? 'Bron tasdiqlandi' : existingGroup ? 'Guruhga qo‘shilish' : 'Darsga yozilish';
+
   return (
-    <Modal open onClose={close} title={done ? 'Bron tasdiqlandi' : isGroup ? 'Guruhga qo‘shilish' : 'Individual darsga yozilish'}>
+    <Modal open onClose={close} title={title}>
       {done ? (
         <div className="space-y-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div>
           <p className="text-stone-700">
-            Siz muvaffaqiyatli yozildingiz! O‘qituvchi siz bilan bog‘lanadi.
+            {done.type === 'group' && !existingGroup
+              ? 'Guruh darsiga yozildingiz! Boshqa o‘quvchilar ham shu guruhga qo‘shilishi mumkin. O‘qituvchi siz bilan bog‘lanadi.'
+              : 'Siz muvaffaqiyatli yozildingiz! O‘qituvchi siz bilan bog‘lanadi.'}
           </p>
-          <dl className="space-y-2 rounded-xl bg-stone-50 p-4 text-sm">
+          <dl className="space-y-3 rounded-xl bg-stone-50 p-4 text-sm">
             <div className="flex justify-between gap-4">
-              <dt className="text-stone-500">Dars</dt>
-              <dd className="text-right font-medium">{done.type === 'group' ? `Guruh: ${done.title}` : 'Individual'}</dd>
+              <dt className="text-stone-500">Dars turi</dt>
+              <dd className="text-right font-medium">{done.type === 'group' ? `👥 Guruh: ${done.title}` : '👤 Individual'}</dd>
             </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-stone-500">Vaqt</dt>
-              <dd className="text-right font-medium">
-                {formatFull(done.startsAt)}–{formatTime(done.endsAt)}
+            <div>
+              <dt className="mb-1 text-stone-500">Vaqt</dt>
+              <dd className="font-medium">
+                <DualTime startsAt={done.startsAt} endsAt={done.endsAt} />
               </dd>
             </div>
             <div className="flex justify-between gap-4">
@@ -305,36 +345,105 @@ function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose
               <dd className="font-medium">#{done.id}</dd>
             </div>
           </dl>
+          <p className="text-xs text-stone-500">📸 Bu oynani skrinshot qilib qo‘yishingiz mumkin.</p>
           <Button className="w-full" onClick={close}>
             Yopish
           </Button>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <div className="rounded-xl bg-stone-50 p-4 text-sm">
-            <div className="font-medium">
-              {formatFull(slot.startsAt)}–{formatTime(slot.endsAt)}
-            </div>
-            <div className="text-stone-500">
-              {isGroup ? `${slot.group!.title} · ${slot.group!.remaining} ta joy qoldi` : 'Individual dars · 60 daqiqa'}
+          <div className="rounded-xl bg-stone-50 p-4 text-sm font-medium">
+            <DualTime startsAt={slot.startsAt} endsAt={slot.endsAt} />
+          </div>
+
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-stone-700">Dars turi</legend>
+            {existingGroup ? (
+              <div className="rounded-xl border-2 border-indigo-400 bg-indigo-50 p-3 text-sm">
+                <div className="font-semibold text-indigo-900">👥 Guruh darsi — {slot.group!.title}</div>
+                <div className="text-indigo-800/80">
+                  {slot.group!.remaining} ta joy qoldi · bu vaqtda guruh ochilgan, siz unga qo‘shilasiz
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2" role="radiogroup">
+                {(
+                  [
+                    ['individual', '👤', 'Individual', 'Faqat siz va o‘qituvchi'],
+                    ['group', '👥', 'Guruh', 'Boshqalar ham qo‘shila oladi'],
+                  ] as const
+                ).map(([id, icon, label, hint]) => {
+                  const active = choice === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setChoice(id)}
+                      className={`rounded-xl border-2 p-3 text-left transition ${
+                        active
+                          ? id === 'group'
+                            ? 'border-indigo-500 bg-indigo-50'
+                            : 'border-brand-600 bg-brand-50'
+                          : 'border-stone-200 bg-white hover:border-stone-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xl" aria-hidden="true">
+                          {icon}
+                        </span>
+                        <span
+                          className={`h-4 w-4 rounded-full border-2 ${active ? (id === 'group' ? 'border-indigo-500 bg-indigo-500' : 'border-brand-600 bg-brand-600') : 'border-stone-300'}`}
+                        />
+                      </div>
+                      <div className="mt-1 font-semibold">{label}</div>
+                      <div className="text-xs text-stone-500">{hint}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </fieldset>
+
+          <Field label="Ismingiz">
+            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={80} required />
+          </Field>
+
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-stone-700">Telefon raqamingiz</span>
+            <div className="flex gap-2">
+              <div className="flex shrink-0 overflow-hidden rounded-xl border border-stone-300" role="radiogroup" aria-label="Davlat kodi">
+                {COUNTRIES.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={country === c.id}
+                    aria-label={`${c.label} ${c.code}`}
+                    onClick={() => setCountry(c.id)}
+                    className={`flex min-h-11 items-center gap-1.5 px-2.5 text-sm font-medium transition ${country === c.id ? 'bg-brand-700 text-white' : 'bg-white text-stone-600'}`}
+                  >
+                    <Flag country={c.id} />
+                    {c.code}
+                  </button>
+                ))}
+              </div>
+              <input
+                className={`${inputClass} min-w-0`}
+                value={phoneLocal}
+                onChange={(e) => setPhoneLocal(e.target.value)}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                maxLength={16}
+                placeholder={cc.placeholder}
+                aria-label="Telefon raqami"
+                required
+              />
             </div>
           </div>
-          <Field label="Ismingiz">
-            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={80} required autoFocus />
-          </Field>
-          <Field label="Telefon raqamingiz">
-            <input
-              className={inputClass}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              maxLength={20}
-              placeholder="+998 90 123 45 67"
-              required
-            />
-          </Field>
+
           {/* Botlar uchun tuzoq — odamlarga ko'rinmaydi */}
           <input
             type="text"
@@ -347,9 +456,9 @@ function BookingDialog({ slot, onClose, onBooked }: { slot: Slot | null; onClose
           />
           {error && <Alert>{error}</Alert>}
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? 'Saqlanmoqda…' : 'Tasdiqlash'}
+            {busy ? 'Saqlanmoqda…' : type === 'group' ? 'Guruhga yozilish' : 'Individual darsga yozilish'}
           </Button>
-          <p className="text-center text-xs text-stone-500">Ma’lumotlaringiz faqat o‘qituvchiga ko‘rinadi.</p>
+          <p className="text-center text-xs text-stone-500">🔒 Ma’lumotlaringiz faqat o‘qituvchiga ko‘rinadi.</p>
         </form>
       )}
     </Modal>

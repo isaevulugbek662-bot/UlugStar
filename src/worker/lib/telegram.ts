@@ -1,4 +1,4 @@
-import { formatLocal } from './time';
+import { SEOUL_OFFSET_MIN, formatLocal } from './time';
 
 export interface TelegramEnv {
   TELEGRAM_BOT_TOKEN?: string;
@@ -22,10 +22,12 @@ export function bookingMessage(b: {
     b.type === 'group'
       ? `👥 Guruh: <b>${escapeHtml(b.title ?? 'Guruh darsi')}</b> (${b.booked}/${b.capacity})`
       : '👤 Individual dars';
+  const header = b.type === 'group' && b.booked === 1 ? '🆕 <b>Yangi guruh ochildi</b>' : '🆕 <b>Yangi bron</b>';
   return [
-    '🆕 <b>Yangi bron</b>',
+    header,
     kind,
-    `📅 ${formatLocal(b.startsAt)} (Toshkent vaqti)`,
+    `📅 ${formatLocal(b.startsAt)} — Toshkent 🇺🇿`,
+    `🕘 ${formatLocal(b.startsAt, SEOUL_OFFSET_MIN)} — Seul 🇰🇷`,
     `🙍 ${escapeHtml(b.name)}`,
     `📞 ${escapeHtml(b.phone)}`,
   ].join('\n');

@@ -60,6 +60,11 @@ describe('validatsiya', () => {
     expect(normalizePhone('90 123 45 67')).toBe('+998901234567');
     expect(normalizePhone('998901234567')).toBe('+998901234567');
     expect(normalizePhone('+44 20 7946 0958')).toBe('+442079460958');
+    // Janubiy Koreya
+    expect(normalizePhone('+82 10 1234 5678')).toBe('+821012345678');
+    expect(normalizePhone('+82 010 1234 5678')).toBe('+821012345678');
+    expect(normalizePhone('010 1234 5678')).toBeNull();
+    expect(normalizePhone('+82 10')).toBeNull();
     expect(normalizePhone('+998 90 123')).toBeNull();
     expect(normalizePhone('abc')).toBeNull();
     expect(normalizePhone('12')).toBeNull();
@@ -90,9 +95,14 @@ describe('telegram', () => {
       name: 'Ali <x>', phone: '+998901234567', startsAt: '2026-12-01T04:00:00.000Z',
       type: 'group', title: 'A1', capacity: 5, booked: 2,
     });
-    expect(msg).toContain('01.12.2026 09:00');
+    expect(msg).toContain('01.12.2026 09:00 — Toshkent');
+    expect(msg).toContain('01.12.2026 13:00 — Seul');
     expect(msg).toContain('Ali &lt;x&gt;');
     expect(msg).toContain('(2/5)');
+    // Kechki dars Seulda ertasi kunga o'tadi
+    expect(formatLocal('2026-12-01T16:00:00.000Z', 9 * 60)).toBe('02.12.2026 01:00');
+    const opened = bookingMessage({ name: 'A', phone: '+1', startsAt: '2026-12-01T04:00:00.000Z', type: 'group', title: 'G', capacity: 6, booked: 1 });
+    expect(opened).toContain('Yangi guruh ochildi');
   });
   it('sozlanmagan bo‘lsa yubormaydi, sozlangan bo‘lsa Bot API ga POST qiladi', async () => {
     expect(await sendTelegram({}, 'hi')).toBe(false);

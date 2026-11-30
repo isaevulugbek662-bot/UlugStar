@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
-import { bookIndividual, joinGroup, type BookingError, type BookingResult } from '../lib/booking';
+import { bookIndividual, joinGroup, loadGroupDefaults, openOrJoinGroupAt, type BookingError, type BookingResult } from '../lib/booking';
 import { HttpError, parseJson } from '../lib/http';
 import { clientIp, hitRateLimit } from '../lib/rateLimit';
 import { buildDays, isScheduledSlot, loadLessons, loadScheduleConfig } from '../lib/schedule';
@@ -87,17 +87,32 @@ function respond(c: Context<AppEnv>, res: BookingResult, who: { name: string; ph
   );
 }
 
+/** Vaqt kelajakda, bron oynasi ichida va ish jadvalida ekanini tekshiradi. */
+async function assertBookableSlot(c: Context<AppEnv>, startsAt: string, now: Date) {
+  if (Date.parse(startsAt) <= now.getTime()) throw new HttpError(400, 'O‘tib ketgan vaqtga yozilib bo‘lmaydi');
+  const horizonEnd = localToUtcIso(addDays(todayLocal(now), BOOKING_HORIZON_DAYS + 1), 0);
+  if (startsAt >= horizonEnd) throw new HttpError(400, `Faqat ${BOOKING_HORIZON_DAYS} kun oldinga yozilish mumkin`);
+  const cfg = await loadScheduleConfig(c.env.DB);
+  if (!isScheduledSlot(startsAt, cfg)) throw new HttpError(400, 'Bu vaqt dars jadvalida mavjud emas');
+}
+
 publicRoutes.post('/bookings/individual', async (c) => {
   const body = await parseJson(c, individualBookingSchema);
   await guardBookingRate(c);
   const now = new Date();
-  if (Date.parse(body.startsAt) <= now.getTime()) throw new HttpError(400, 'O‘tib ketgan vaqtga yozilib bo‘lmaydi');
-  const horizonEnd = localToUtcIso(addDays(todayLocal(now), BOOKING_HORIZON_DAYS + 1), 0);
-  if (body.startsAt >= horizonEnd) throw new HttpError(400, `Faqat ${BOOKING_HORIZON_DAYS} kun oldinga yozilish mumkin`);
-  const cfg = await loadScheduleConfig(c.env.DB);
-  if (!isScheduledSlot(body.startsAt, cfg)) throw new HttpError(400, 'Bu vaqt dars jadvalida mavjud emas');
-
+  await assertBookableSlot(c, body.startsAt, now);
   const res = await bookIndividual(c.env.DB, { startsAt: body.startsAt, name: body.name, phone: body.phone, now });
+  return respond(c, res, body);
+});
+
+/** Bo'sh vaqtda "Guruh" tanlansa: guruh ochiladi yoki shu vaqtdagi guruhga qo'shiladi. */
+publicRoutes.post('/bookings/open-group', async (c) => {
+  const body = await parseJson(c, individualBookingSchema);
+  await guardBookingRate(c);
+  const now = new Date();
+  await assertBookableSlot(c, body.startsAt, now);
+  const defaults = await loadGroupDefaults(c.env.DB);
+  const res = await openOrJoinGroupAt(c.env.DB, { startsAt: body.startsAt, name: body.name, phone: body.phone, now, defaults });
   return respond(c, res, body);
 });
 

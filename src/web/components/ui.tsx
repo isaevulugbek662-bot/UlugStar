@@ -68,7 +68,7 @@ const TELEGRAM_URL = 'https://t.me/UlugStar7';
 export function SiteFooter() {
   return (
     <footer className="relative z-10 mt-12 flex flex-col items-center gap-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
-      <p className="text-xs text-white/50">© 2023–{new Date().getFullYear()} Ziya Academy® · Barcha vaqtlar Asia/Tashkent (UTC+5)</p>
+      <p className="text-xs text-white/50">© 2023–{new Date().getFullYear()} Ziya Academy® · Vaqtlar: Toshkent (UTC+5) va Seul (UTC+9)</p>
       <a
         href={TELEGRAM_URL}
         target="_blank"

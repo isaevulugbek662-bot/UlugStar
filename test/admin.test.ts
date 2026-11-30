@@ -158,6 +158,25 @@ describe('admin boshqaruvi', () => {
     });
   });
 
+  it('o‘quvchi ochadigan guruh sig‘imi va nomini sozlash', async () => {
+    expect((await api('/api/admin/settings')).status).toBe(401);
+    const cookie = await login();
+    expect((await api('/api/admin/settings', { cookie })).json).toEqual({ groupCapacity: 6, groupTitle: 'Koreys tili — guruh' });
+
+    for (const body of [{ groupCapacity: 1, groupTitle: 'Guruh' }, { groupCapacity: 4, groupTitle: 'X' }, { groupCapacity: 99, groupTitle: 'Guruh' }]) {
+      expect((await api('/api/admin/settings', { method: 'PUT', body, cookie, admin: true })).status).toBe(400);
+    }
+    expect((await api('/api/admin/settings', { method: 'PUT', body: { groupCapacity: 2, groupTitle: 'Kechki guruh' }, cookie, admin: true })).status).toBe(200);
+
+    const slot = await freeSlot(0);
+    const a = await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(960) } });
+    expect(a.json.booking.title).toBe('Kechki guruh');
+    await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(961) } });
+    expect((await api('/api/bookings/open-group', { body: { startsAt: slot, ...student(962) } })).json.code).toBe('lesson_full');
+
+    await api('/api/admin/settings', { method: 'PUT', body: { groupCapacity: 6, groupTitle: 'Koreys tili — guruh' }, cookie, admin: true });
+  });
+
   it('Telegram sozlanmagan bo‘lsa test xabari yuborilmaydi va xato bermaydi', async () => {
     const cookie = await login();
     const res = await api('/api/admin/telegram-test', { method: 'POST', cookie, admin: true });

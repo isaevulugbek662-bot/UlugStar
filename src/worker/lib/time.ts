@@ -64,8 +64,14 @@ export function canonicalIso(value: string): string | null {
   return new Date(t).toISOString();
 }
 
-export function formatLocal(iso: string): string {
-  const { date, minutes } = utcToLocal(iso);
+/** Asia/Seoul — UTC+09:00, yozgi vaqt yo'q (Toshkentdan 4 soat oldinda). */
+export const SEOUL_OFFSET_MIN = 9 * 60;
+
+/** "DD.MM.YYYY HH:MM" — standart Toshkent vaqtida, yoki berilgan siljishda (masalan, Seul). */
+export function formatLocal(iso: string, offsetMin: number = TZ_OFFSET_MIN): string {
+  const shifted = new Date(Date.parse(iso) + offsetMin * 60_000);
+  const date = shifted.toISOString().slice(0, 10);
+  const minutes = shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
   const [y, mo, d] = date.split('-');
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
   const mm = String(minutes % 60).padStart(2, '0');

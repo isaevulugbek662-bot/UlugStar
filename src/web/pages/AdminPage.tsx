@@ -4,7 +4,8 @@ import { Alert, BrandHome, Button, Field, Modal, PageBackground, SiteFooter, Sin
 import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
-import { WEEKDAYS, addDays, formatFull, formatTime, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
+import { WEEKDAYS, addDays, formatFull, formatTime, formatTimeSeoul, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
+import { DualTime } from '../components/TimeZones';
 
 type Tab = 'calendar' | 'bookings' | 'groups' | 'hours' | 'daysoff' | 'telegram' | 'quotes';
 
@@ -55,7 +56,7 @@ export default function AdminPage() {
       {background}
       <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
         <header className="flex items-center justify-between py-5">
-          <BrandHome href="/admin" subtitle="Admin paneli · Toshkent vaqti" onHome={() => setTab('calendar')} />
+          <BrandHome href="/admin" subtitle="Admin paneli · Toshkent va Seul vaqti" onHome={() => setTab('calendar')} />
           <Button
             variant="glass"
             onClick={async () => {
@@ -262,7 +263,7 @@ function CalendarTab() {
                         onClick={() => setCreating(s)}
                         className={`w-full rounded-lg border px-2 py-1.5 text-left text-xs disabled:cursor-default ${color}`}
                       >
-                        <div className="font-semibold tabular-nums">{formatTime(s.startsAt)}</div>
+                        <div className="font-semibold tabular-nums">{formatTime(s.startsAt)}<span className="ml-1 font-normal text-stone-400">· Seul {formatTimeSeoul(s.startsAt, false)}</span></div>
                         {s.group && (
                           <div>
                             {s.group.title} · {s.group.capacity - s.group.remaining}/{s.group.capacity}
@@ -308,7 +309,7 @@ function CreateGroupDialog({ slot, onClose, onCreated }: { slot: Slot | null; on
   return (
     <Modal open onClose={onClose} title="Guruh darsi yaratish">
       <form onSubmit={submit} className="space-y-4">
-        <p className="rounded-xl bg-stone-50 p-3 text-sm font-medium">{formatFull(slot.startsAt)} · 60 daqiqa</p>
+        <div className="rounded-xl bg-stone-50 p-3 text-sm font-medium"><DualTime startsAt={slot.startsAt} /><div className="mt-1 text-xs font-normal text-stone-500">60 daqiqa</div></div>
         <Field label="Guruh nomi">
           <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required />
         </Field>
@@ -361,7 +362,7 @@ function BookingsTab() {
               <div className="font-medium">
                 {b.name} <span className="font-normal text-stone-500">· {b.type === 'group' ? `Guruh: ${b.title}` : 'Individual'}</span>
               </div>
-              <div className="text-sm text-stone-600">{formatFull(b.startsAt)}</div>
+              <div className="text-sm text-stone-600">{formatFull(b.startsAt)} <span className="text-xs text-stone-400">· Seul {formatTimeSeoul(b.startsAt)}</span></div>
               <a href={`tel:${b.phone}`} className="text-sm text-brand-700 underline-offset-2 hover:underline">
                 {b.phone}
               </a>
@@ -383,6 +384,45 @@ function BookingsTab() {
 }
 
 // ---------------------------------------------------------------- Guruhlar
+/** O'quvchi bo'sh vaqtda «Guruh» ni tanlab ochadigan guruhlar uchun standart sig'im va nom. */
+function GroupDefaultsForm() {
+  const { data, error } = useLoader(() => adminApi.settings(), []);
+  const [capacity, setCapacity] = useState<number | null>(null);
+  const [title, setTitle] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return null;
+  const cap = capacity ?? data.groupCapacity;
+  const ttl = title ?? data.groupTitle;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    try {
+      await adminApi.saveSettings({ groupCapacity: cap, groupTitle: ttl });
+      setMsg({ kind: 'success', text: 'Saqlandi' });
+    } catch (err) {
+      setMsg({ kind: 'error', text: errMsg(err) });
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
+      <div className="font-semibold text-indigo-950">👥 O‘quvchilar ochadigan guruh</div>
+      <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+        <Field label="Guruh nomi">
+          <input className={inputClass} value={ttl} onChange={(e) => setTitle(e.target.value)} maxLength={100} required />
+        </Field>
+        <Field label="Sig‘im (2–50)">
+          <input type="number" min={2} max={50} className={inputClass} value={cap} onChange={(e) => setCapacity(Number(e.target.value))} required />
+        </Field>
+      </div>
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <Button type="submit">Saqlash</Button>
+    </form>
+  );
+}
+
 function GroupsTab() {
   const { data, error, reload } = useLoader(() => adminApi.lessons(), []);
   const [editing, setEditing] = useState<AdminLesson | null>(null);
@@ -401,7 +441,8 @@ function GroupsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-stone-500">Yangi guruh darsi yaratish uchun «Jadval» bo‘limida bo‘sh slotni bosing.</p>
+      <p className="text-sm text-stone-500">Guruhni «Jadval» bo‘limida bo‘sh slotni bosib yaratasiz. O‘quvchilar ham bo‘sh vaqtda «Guruh» ni tanlab guruh ocha oladi — quyidagi sozlama bilan.</p>
+      <GroupDefaultsForm />
       {msg && <Alert kind="info">{msg}</Alert>}
       {error && <Alert>{error}</Alert>}
       {data?.lessons.length === 0 && <p className="py-8 text-center text-stone-500">Kelgusi guruh darslari yo‘q</p>}
@@ -411,7 +452,7 @@ function GroupsTab() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="font-semibold">{l.title}</div>
-                <div className="text-sm text-stone-600">{formatFull(l.startsAt)}</div>
+                <div className="text-sm text-stone-600">{formatFull(l.startsAt)} <span className="text-xs text-stone-400">· Seul {formatTimeSeoul(l.startsAt)}</span></div>
               </div>
               <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${l.booked >= l.capacity ? 'bg-stone-200' : 'bg-indigo-100 text-indigo-800'}`}>
                 {l.booked}/{l.capacity}
