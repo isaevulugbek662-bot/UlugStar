@@ -204,3 +204,85 @@ describe('xavfsizlik sarlavhalari', () => {
     expect((await api('/api/nope')).status).toBe(404);
   });
 });
+
+describe('kunlik dars soatlari (admin)', () => {
+  const date = () => addDays(todayLocal(), 100);
+  const hoursOf = (slots: { startsAt: string }[]) => slots.map((s) => new Date(Date.parse(s.startsAt) + 5 * 3600_000).getUTCHours());
+
+  it('bitta kunning soatlarini almashtiradi, bron faqat o‘sha soatlarga ruxsat etiladi, keyin haftalikka qaytadi', async () => {
+    const cookie = await login();
+    const d = date();
+    const weekly = hoursOf((await api(`/api/schedule?from=${d}&days=1`)).json.days[0].slots);
+
+    const put = await api(`/api/admin/day-hours/${d}`, { method: 'PUT', body: { slots: [1260, 420, 480] }, cookie, admin: true });
+    expect(put.status).toBe(200);
+    expect(put.json.slots).toEqual([420, 480, 1260]); // tartiblangan
+    const day = (await api(`/api/schedule?from=${d}&days=1`)).json.days[0];
+    expect(hoursOf(day.slots)).toEqual([7, 8, 21]);
+
+    // Faqat yangi soatga yozilish mumkin, eski (haftalik) soatga — yo'q
+    const at = (min: number) => new Date(Date.parse(`${d}T00:00:00.000Z`) + (min - 300) * 60_000).toISOString();
+    expect((await api('/api/bookings/individual', { body: { startsAt: at(1260), ...student(700) } })).status).toBe(201);
+    expect((await api('/api/bookings/individual', { body: { startsAt: at(600), ...student(701) } })).status).toBe(400);
+
+    const cfg = await api('/api/admin/schedule-config', { cookie });
+    expect(cfg.json.dayHours).toContainEqual({ date: d, slots: [420, 480, 1260] });
+
+    // Bronli soatni olib tashlasa ham bron jadvalda "band" bo'lib qoladi
+    expect((await api(`/api/admin/day-hours/${d}`, { method: 'PUT', body: { slots: [420] }, cookie, admin: true })).status).toBe(200);
+    const after = (await api(`/api/schedule?from=${d}&days=1`)).json.days[0].slots;
+    expect(hoursOf(after)).toEqual([7, 21]);
+    expect(after[1].status).toBe('busy');
+
+    expect((await api(`/api/admin/day-hours/${d}`, { method: 'DELETE', cookie, admin: true })).status).toBe(200);
+    const back = hoursOf((await api(`/api/schedule?from=${d}&days=1`)).json.days[0].slots).filter((h) => h !== 21);
+    expect(back).toEqual(weekly.filter((h) => h !== 21));
+  });
+
+  it('noto‘g‘ri soatlar, o‘tgan sana va sessiyasiz so‘rov rad etiladi', async () => {
+    const cookie = await login();
+    const d = addDays(todayLocal(), 101);
+    const put = (body: unknown, day = d, c: string | undefined = cookie) => api(`/api/admin/day-hours/${day}`, { method: 'PUT', body, cookie: c, admin: true });
+    expect((await put({ slots: [540, 570] })).status).toBe(400); // ustma-ust
+    expect((await put({ slots: [545] })).status).toBe(400); // 30 ga karrali emas
+    expect((await put({ slots: [1440] })).status).toBe(400);
+    expect((await put({ slots: 'x' })).status).toBe(400);
+    expect((await put({ slots: [540] }, addDays(todayLocal(), -5))).status).toBe(400);
+    expect((await put({ slots: [540] }, '2026-02-31')).status).toBe(400);
+    expect((await put({ slots: [540] }, d, '')).status).toBe(401);
+    // Bo'sh ro'yxat — o'sha kuni dars yo'q
+    expect((await put({ slots: [] })).status).toBe(200);
+    expect((await api(`/api/schedule?from=${d}&days=1`)).json.days[0].slots).toHaveLength(0);
+  });
+});
+
+describe('bekor qilingan bronlarni o‘chirish', () => {
+  it('faqat bekor qilingan bron o‘chadi; hammasini tozalash ham ishlaydi', async () => {
+    const cookie = await login();
+    const slots = (await scheduleSlots(addDays(todayLocal(), 110), 7)).filter((s) => s.status === 'free');
+    const ids: number[] = [];
+    for (const [i, s] of slots.slice(0, 3).entries()) {
+      const r = await api('/api/bookings/individual', { body: { startsAt: s.startsAt, ...student(800 + i) } });
+      expect(r.status).toBe(201);
+      ids.push(r.json.booking.id);
+    }
+    // Faol bronni "o'chirish" mumkin emas
+    expect((await api(`/api/admin/cancelled-bookings/${ids[0]}`, { method: 'DELETE', cookie, admin: true })).status).toBe(404);
+
+    for (const id of ids) expect((await api(`/api/admin/bookings/${id}`, { method: 'DELETE', cookie, admin: true })).status).toBe(200);
+    expect((await api(`/api/admin/cancelled-bookings/${ids[0]}`, { method: 'DELETE', cookie, admin: true })).status).toBe(200);
+    expect((await api(`/api/admin/cancelled-bookings/${ids[0]}`, { method: 'DELETE', cookie, admin: true })).status).toBe(404);
+    expect(await env.DB.prepare('SELECT 1 FROM bookings WHERE id = ?').bind(ids[0]).first()).toBeNull();
+
+    const all = await api('/api/admin/cancelled-bookings', { method: 'DELETE', cookie, admin: true });
+    expect(all.status).toBe(200);
+    expect(all.json.deleted).toBeGreaterThanOrEqual(2);
+    const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM bookings WHERE status = 'cancelled'`).first<{ n: number }>();
+    expect(left!.n).toBe(0);
+    // O'chirilgan bronning vaqti yana bo'sh
+    const again = await api('/api/bookings/individual', { body: { startsAt: slots[0].startsAt, ...student(810) } });
+    expect(again.status).toBe(201);
+    // Sessiyasiz o'chirib bo'lmaydi
+    expect((await api('/api/admin/cancelled-bookings', { method: 'DELETE', admin: true })).status).toBe(401);
+  });
+});

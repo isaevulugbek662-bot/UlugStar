@@ -112,6 +112,15 @@ export const dayOffSchema = z.object({
   reason: z.string().transform(cleanText).pipe(z.string().max(100)).optional(),
 });
 
+/** Bitta kun uchun dars boshlanish daqiqalari: 30 daqiqaga karrali, 00:00–23:00, bir-biri bilan ustma-ust tushmaydi. */
+export const dayHoursSchema = z.object({
+  slots: z
+    .array(z.number().int().min(0).max(1380).multipleOf(30, 'Vaqt 30 daqiqaga karrali bo‘lishi kerak'))
+    .max(24, 'Bir kunda ko‘pi bilan 24 ta dars')
+    .transform((s) => [...new Set(s)].sort((a, b) => a - b))
+    .refine((s) => s.every((m, i) => i === 0 || m - s[i - 1] >= 60), 'Darslar ustma-ust tushmasin (orasi kamida 60 daqiqa)'),
+});
+
 export function firstError(err: z.ZodError): string {
   return err.issues[0]?.message ?? 'Ma’lumotlar noto‘g‘ri';
 }

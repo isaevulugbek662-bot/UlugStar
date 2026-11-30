@@ -34,6 +34,8 @@ export interface ScheduleConfig {
   availability: Rule[];
   breaks: Rule[];
   daysOff: { date: string; reason: string | null }[];
+  /** Soatlari alohida belgilangan kunlar */
+  dayHours: { date: string; slots: number[] }[];
 }
 
 const a = { admin: true } as const;
@@ -44,6 +46,10 @@ export const adminApi = {
   logout: () => request('/api/admin/logout', { ...a, method: 'POST' }),
   bookings: (scope: 'upcoming' | 'past') => request<{ bookings: AdminBooking[] }>(`/api/admin/bookings?scope=${scope}`),
   cancelBooking: (id: number) => request(`/api/admin/bookings/${id}`, { ...a, method: 'DELETE' }),
+  deleteCancelledBooking: (id: number) => request(`/api/admin/cancelled-bookings/${id}`, { ...a, method: 'DELETE' }),
+  deleteAllCancelled: () => request<{ deleted: number }>('/api/admin/cancelled-bookings', { ...a, method: 'DELETE' }),
+  setDayHours: (date: string, slots: number[]) => request(`/api/admin/day-hours/${date}`, { ...a, method: 'PUT', json: { slots } }),
+  resetDayHours: (date: string) => request(`/api/admin/day-hours/${date}`, { ...a, method: 'DELETE' }),
   lessons: () => request<{ lessons: AdminLesson[] }>('/api/admin/lessons'),
   createLesson: (body: { startsAt: string; title: string; capacity: number }) =>
     request<{ lesson: { id: number } }>('/api/admin/lessons', { ...a, method: 'POST', json: body }),

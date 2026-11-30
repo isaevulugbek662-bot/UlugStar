@@ -8,7 +8,8 @@ import { bookingMessage, sendTelegram } from '../lib/telegram';
 import { LESSON_MINUTES, TZ, addDays, isValidDate, localToUtcIso, todayLocal } from '../lib/time';
 import { groupBookingSchema, individualBookingSchema } from '../lib/validation';
 
-export const BOOKING_HORIZON_DAYS = 60;
+/** O'quvchilar bugundan qancha kun oldinga yozila oladi (≈ 6 oy). Frontenddagi qiymat bilan bir xil bo'lsin. */
+export const BOOKING_HORIZON_DAYS = 183;
 const BOOKINGS_PER_IP_PER_HOUR = 10;
 const MAX_SCHEDULE_DAYS = 42;
 

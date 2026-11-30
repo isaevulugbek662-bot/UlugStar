@@ -6,12 +6,12 @@ import { RotatingBackground } from '../components/RotatingBackground';
 import { Alert, BrandHome, Button, Field, Modal, SiteFooter, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
-import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
+import { ApiError, BOOKING_HORIZON_DAYS, publicApi, type Booking, type Day, type Slot } from '../lib/api';
 import { randomQuote } from '../lib/quotes';
 import { WEEKDAYS, addDays, formatDayMonth, formatTime, seoulParts, todayTashkent, weekdayOf } from '../lib/time';
 import { DualTime, Flag, LiveClocks, formatTimeSeoul } from '../components/TimeZones';
 
-const HORIZON_DAYS = 60;
+const HORIZON_DAYS = BOOKING_HORIZON_DAYS;
 const WELCOME_KEY = 'ziya:welcome-seen';
 
 function welcomeSeen(): boolean {

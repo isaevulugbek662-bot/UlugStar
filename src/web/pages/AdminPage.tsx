@@ -3,8 +3,8 @@ import { QuoteText, useStagedReveal } from '../components/Quote';
 import { Alert, BrandHome, Button, Field, Modal, PageBackground, SiteFooter, SinceBadge, dayLabel, inputClass } from '../components/ui';
 import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
-import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
-import { WEEKDAYS, addDays, formatFull, formatTime, formatTimeSeoul, hhmmToMinutes, minutesToHHMM, todayTashkent } from '../lib/time';
+import { ApiError, BOOKING_HORIZON_DAYS, publicApi, type Day, type Slot } from '../lib/api';
+import { WEEKDAYS, addDays, formatDayMonth, formatFull, formatTime, formatTimeSeoul, hhmmToMinutes, minutesToHHMM, todayTashkent } from '../lib/time';
 import { DualTime } from '../components/TimeZones';
 import { MonthCalendar, addMonths, monthGrid } from '../components/MonthCalendar';
 
@@ -214,7 +214,7 @@ function QuotesTab() {
 }
 
 // ---------------------------------------------------------------- Jadval (hafta ko'rinishi)
-const HORIZON_DAYS = 60;
+const HORIZON_DAYS = BOOKING_HORIZON_DAYS;
 
 function CalendarTab() {
   const today = useMemo(todayTashkent, []);
@@ -224,16 +224,23 @@ function CalendarTab() {
   const [month, setMonth] = useState(firstMonth);
   const [active, setActive] = useState<string | null>(today);
   const [creating, setCreating] = useState<Slot | null>(null);
+  const [editing, setEditing] = useState(false);
   const { data, error, reload } = useLoader(async () => {
     const grid = monthGrid(month);
     const from = grid.start < today ? today : grid.start;
     const to = grid.end > lastDate ? lastDate : grid.end;
     const count = Math.round((Date.parse(to) - Date.parse(from)) / 86400_000) + 1;
-    const [sched, bookings] = await Promise.all([
+    const [sched, bookings, cfg] = await Promise.all([
       from <= to ? publicApi.schedule(from, count).then((r) => r.days) : Promise.resolve([] as Day[]),
       adminApi.bookings('upcoming'),
+      adminApi.config(),
     ]);
-    return { month, days: new Map(sched.map((d) => [d.date, d])), bookings: bookings.bookings };
+    return {
+      month,
+      days: new Map(sched.map((d) => [d.date, d])),
+      bookings: bookings.bookings,
+      custom: new Map(cfg.dayHours.map((h) => [h.date, h.slots])),
+    };
   }, [month]);
   // Eski oy ma'lumoti yangi oy yuklanguncha ko'rinmasin
   const ready = data?.month === month ? data : null;
@@ -265,15 +272,26 @@ function CalendarTab() {
         onPrev={() => goMonth(addMonths(month, -1))}
         onNext={() => goMonth(addMonths(month, 1))}
         onToday={() => goMonth(firstMonth)}
+        marked={new Set(ready?.custom.keys() ?? [])}
       />
       <div className="space-y-3">
       {error && <Alert>{error}</Alert>}
-      <p className="text-sm text-stone-500">Bo‘sh slotni bosib, shu vaqtga guruh darsi yarating.</p>
+      <p className="text-sm text-stone-500">Kunni tanlang. «Soatlarni o‘zgartirish» — shu kuni qaysi soatlarda dars bo‘lishini belgilaysiz. Bo‘sh slotni bossangiz — guruh darsi yaratiladi.</p>
       {!ready && !error && <div className="h-64 animate-pulse rounded-2xl bg-stone-200/70" />}
       {ready && active && !d && <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-500">Kalendardan kunni tanlang.</p>}
       {ready && d && (
             <section key={d.date} className="rounded-2xl border border-stone-200 bg-white p-4">
-              <h3 className="mb-3 font-semibold">{dayLabel(d.date, d.weekday)}</h3>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">{dayLabel(d.date, d.weekday)}</h3>
+                  <p className="text-xs text-stone-500">
+                    {d.dayOff ? '🌿 Dam olish kuni' : ready.custom.has(d.date) ? '✎ Bu kun uchun alohida soatlar' : 'Haftalik ish vaqti bo‘yicha'}
+                  </p>
+                </div>
+                <Button variant="secondary" onClick={() => setEditing(true)}>
+                  ✏️ Soatlarni o‘zgartirish
+                </Button>
+              </div>
               {d.slots.length === 0 && <p className="py-4 text-center text-sm text-stone-400">{d.dayOff ? 'Dam olish kuni' : 'Dars yo‘q'}</p>}
               <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {d.slots.map((s) => {
@@ -310,7 +328,159 @@ function CalendarTab() {
       )}
       </div>
       <CreateGroupDialog slot={creating} onClose={() => setCreating(null)} onCreated={reload} />
+      {editing && d && ready && (
+        <DayHoursDialog
+          day={d}
+          custom={ready.custom.has(d.date)}
+          // Bronli yoki guruh ochilgan soatlar — ularni bu yerdan o'chirib bo'lmaydi
+          bookedStarts={new Set(d.slots.filter((s) => s.group || s.status === 'busy' || s.status === 'full').map((s) => s.startsAt))}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            reload();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** Soat tanlash tugmalari uchun standart oraliq: 06:00 – 22:00 */
+const HOUR_CHOICES = Array.from({ length: 17 }, (_, i) => (6 + i) * 60);
+
+/** Bitta kunning dars soatlarini o'zgartirish oynasi. */
+function DayHoursDialog({
+  day,
+  custom,
+  bookedStarts,
+  onClose,
+  onSaved,
+}: {
+  day: Day;
+  custom: boolean;
+  bookedStarts: Set<string>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toMin = (iso: string) => hhmmToMinutes(formatTime(iso));
+  const current = useMemo(() => day.slots.map((s) => toMin(s.startsAt)), [day]);
+  const locked = useMemo(() => new Set([...bookedStarts].map(toMin)), [bookedStarts]);
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(current));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choices = [...new Set([...HOUR_CHOICES, ...current])].sort((a, b) => a - b);
+  const sorted = [...picked].sort((a, b) => a - b);
+  const overlap = sorted.some((m, i) => i > 0 && m - sorted[i - 1] < 60);
+
+  function toggle(m: number) {
+    if (locked.has(m)) return;
+    // Funksional yangilash — tez-tez bosilganda ham hech bir bosish yo'qolmaydi
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(m)) next.delete(m);
+      else next.add(m);
+      return next;
+    });
+  }
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onSaved();
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = () =>
+    run(async () => {
+      // Dam olish kuni bo'lsa — soat belgilash uni bekor qiladi
+      if (day.dayOff) await adminApi.removeDayOff(day.date);
+      await adminApi.setDayHours(day.date, sorted);
+    });
+
+  return (
+    <Modal open onClose={onClose} title={`${formatDayMonth(day.date)} — dars soatlari`}>
+      <div className="space-y-4">
+        <p className="text-sm text-stone-600">
+          Shu kuni dars bo‘ladigan soatlarni belgilang (har biri 60 daqiqa). Faqat <b>{dayLabel(day.date, day.weekday)}</b> uchun o‘zgaradi — haftalik jadval
+          o‘zgarmaydi.
+        </p>
+        {day.dayOff && <Alert kind="info">Bu kun hozir dam olish kuni. Soatlarni saqlasangiz, dars kuniga aylanadi.</Alert>}
+
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {choices.map((m) => {
+            const on = picked.has(m);
+            const lock = locked.has(m);
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => toggle(m)}
+                aria-pressed={on}
+                disabled={lock}
+                title={lock ? 'Bu vaqtda bron yoki guruh bor' : undefined}
+                className={`relative rounded-xl border-2 px-2 py-2 text-center transition active:scale-95 ${
+                  on ? 'border-brand-600 bg-brand-700 text-white shadow' : 'border-stone-200 bg-white text-stone-500 hover:border-stone-300'
+                } ${lock ? 'cursor-not-allowed opacity-90' : ''}`}
+              >
+                <div className="font-semibold tabular-nums">{minutesToHHMM(m)}</div>
+                <div className={`text-[10px] tabular-nums ${on ? 'text-white/75' : 'text-stone-400'}`}>Seul {minutesToHHMM((m + 240) % 1440)}</div>
+                {lock && <span className="absolute -right-1 -top-1 rounded-full bg-amber-400 px-1 text-[9px] font-bold text-stone-900">band</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button type="button" className="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50" onClick={() => setPicked(new Set([...HOUR_CHOICES.filter((m) => m >= 540 && m < 1140), ...locked]))}>
+            09:00–19:00
+          </button>
+          <button type="button" className="rounded-lg px-2 py-1 text-stone-600 hover:bg-stone-100" onClick={() => setPicked(new Set(locked))}>
+            Hammasini olib tashlash
+          </button>
+        </div>
+
+        <p className="text-sm text-stone-500">
+          Tanlangan: <b className="text-stone-900">{sorted.length} ta dars</b>
+          {sorted.length === 0 && ' — o‘quvchilar bu kunga yozila olmaydi'}
+        </p>
+        {overlap && <Alert>Ikki dars orasida kamida 60 daqiqa bo‘lsin (masalan, 09:00 va 09:30 birga bo‘lmaydi).</Alert>}
+        {error && <Alert>{error}</Alert>}
+
+        <Button className="w-full" onClick={save} disabled={busy || overlap}>
+          {busy ? 'Saqlanmoqda…' : 'Saqlash'}
+        </Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {custom && (
+            <Button variant="secondary" disabled={busy} onClick={() => run(() => adminApi.resetDayHours(day.date))}>
+              ↺ Haftalik jadvalga qaytarish
+            </Button>
+          )}
+          {day.dayOff ? (
+            <Button variant="secondary" disabled={busy} onClick={() => run(() => adminApi.removeDayOff(day.date))}>
+              Dam olishni bekor qilish
+            </Button>
+          ) : (
+            <Button
+              variant="danger"
+              disabled={busy || locked.size > 0}
+              title={locked.size > 0 ? 'Bu kunda bronlar bor' : undefined}
+              onClick={() => run(() => adminApi.addDayOff(day.date))}
+            >
+              🌿 Dam olish kuni qilish
+            </Button>
+          )}
+        </div>
+        {locked.size > 0 && (
+          <p className="text-xs text-stone-500">«band» belgili soatlarda bron yoki guruh bor — ularni olib tashlash uchun avval «Bronlar» yoki «Guruhlar» bo‘limida bekor qiling.</p>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -371,15 +541,44 @@ function BookingsTab() {
     }
   }
 
+  async function remove(b: AdminBooking) {
+    if (!confirm(`${b.name} — bekor qilingan bron ro‘yxatdan butunlay o‘chirilsinmi? Buni qaytarib bo‘lmaydi.`)) return;
+    try {
+      await adminApi.deleteCancelledBooking(b.id);
+      setMsg('Bron o‘chirildi');
+      reload();
+    } catch (e) {
+      setMsg(errMsg(e));
+    }
+  }
+
+  const cancelledCount = data?.bookings.filter((b) => b.status === 'cancelled').length ?? 0;
+
+  async function removeAll() {
+    if (!confirm(`Barcha bekor qilingan bronlar (kelgusi va o‘tgan) butunlay o‘chirilsinmi? Buni qaytarib bo‘lmaydi.`)) return;
+    try {
+      const res = await adminApi.deleteAllCancelled();
+      setMsg(`${res.deleted} ta bekor qilingan bron o‘chirildi`);
+      reload();
+    } catch (e) {
+      setMsg(errMsg(e));
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant={scope === 'upcoming' ? 'primary' : 'secondary'} onClick={() => setScope('upcoming')}>
           Kelgusi
         </Button>
         <Button variant={scope === 'past' ? 'primary' : 'secondary'} onClick={() => setScope('past')}>
           O‘tgan
         </Button>
+        {cancelledCount > 0 && (
+          <Button variant="danger" className="ml-auto" onClick={removeAll}>
+            🗑 Bekor qilinganlarni tozalash ({cancelledCount})
+          </Button>
+        )}
       </div>
       {msg && <Alert kind="info">{msg}</Alert>}
       {error && <Alert>{error}</Alert>}
@@ -403,7 +602,17 @@ function BookingsTab() {
                 </Button>
               )
             ) : (
-              <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600">Bekor qilingan</span>
+              <span className="flex items-center gap-2">
+                <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600">Bekor qilingan</span>
+                <button
+                  onClick={() => remove(b)}
+                  aria-label={`${b.name} bronini butunlay o‘chirish`}
+                  title="Ro‘yxatdan o‘chirish"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-red-200 bg-white text-lg text-red-600 transition hover:bg-red-50 active:scale-95"
+                >
+                  ✕
+                </button>
+              </span>
             )}
           </li>
         ))}

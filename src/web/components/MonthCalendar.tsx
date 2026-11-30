@@ -112,7 +112,10 @@ export function MonthCalendar({
   canPrev,
   canNext,
   onToday,
+  marked,
 }: {
+  /** Belgilangan kunlar (masalan, admin uchun: soatlari alohida o'zgartirilgan kunlar) */
+  marked?: Set<string>;
   month: string;
   days: Map<string, Day> | null;
   today: string;
@@ -185,12 +188,22 @@ export function MonthCalendar({
               </span>
               <span className={`mt-1 h-3 text-[10px] font-medium leading-3 ${isSel ? 'text-white/85' : NOTE_COLOR[s.kind]}`}>{note}</span>
               {isToday && <span className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${isSel ? 'bg-amber-300' : 'bg-amber-400'}`} />}
+              {marked?.has(date) && (
+                <span className={`absolute left-1 top-0.5 text-[9px] leading-none ${isSel ? 'text-white' : 'text-sky-600'}`} aria-hidden="true">
+                  ✎
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
       <CalendarLegend />
+      {marked && (
+        <p className="mt-1.5 flex items-center gap-2 text-xs text-stone-500">
+          <span className="w-2.5 text-center text-sky-600">✎</span> Soatlari alohida o‘zgartirilgan kun
+        </p>
+      )}
     </section>
   );
 }

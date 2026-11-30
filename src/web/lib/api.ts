@@ -1,4 +1,7 @@
-export type SlotStatus = 'free' | 'busy' | 'group' | 'full' | 'past';
+/** O'quvchilar bugundan qancha kun oldinga yozila oladi (≈ 6 oy). Backenddagi BOOKING_HORIZON_DAYS bilan bir xil. */
+export const BOOKING_HORIZON_DAYS = 183;
+
+export type SlotStatus ='free' | 'busy' | 'group' | 'full' | 'past';
 
 export interface Slot {
   startsAt: string;

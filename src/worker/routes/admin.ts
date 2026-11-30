@@ -11,10 +11,10 @@ import {
 } from '../lib/auth';
 import { HttpError, isUniqueViolation, parseJson } from '../lib/http';
 import { clientIp, hitRateLimit, resetRateLimit } from '../lib/rateLimit';
-import { isScheduledSlot, loadScheduleConfig } from '../lib/schedule';
+import { isScheduledSlot, loadScheduleConfig, parseSlotMinutes } from '../lib/schedule';
 import { fetchRecentChats, sendTelegram } from '../lib/telegram';
-import { isValidDate } from '../lib/time';
-import { dayOffSchema, groupDefaultsSchema, groupLessonSchema, groupLessonUpdateSchema, loginSchema, rulesSchema } from '../lib/validation';
+import { addDays, isValidDate, todayLocal } from '../lib/time';
+import { dayHoursSchema, dayOffSchema, groupDefaultsSchema, groupLessonSchema, groupLessonUpdateSchema, loginSchema, rulesSchema } from '../lib/validation';
 import { loadGroupDefaults } from '../lib/booking';
 
 const LOGIN_ATTEMPTS = 5;
@@ -98,6 +98,20 @@ adminRoutes.delete('/bookings/:id', async (c) => {
     .run();
   if (!res.meta.changes) throw new HttpError(404, 'Faol bron topilmadi');
   return c.json({ ok: true });
+});
+
+// --- Bekor qilingan bronlarni butunlay o'chirish (faqat bekor qilinganlar — faol bron o'chmaydi)
+adminRoutes.delete('/cancelled-bookings/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'ID noto‘g‘ri');
+  const res = await c.env.DB.prepare(`DELETE FROM bookings WHERE id = ? AND status = 'cancelled'`).bind(id).run();
+  if (!res.meta.changes) throw new HttpError(404, 'Bekor qilingan bron topilmadi');
+  return c.json({ ok: true });
+});
+
+adminRoutes.delete('/cancelled-bookings', async (c) => {
+  const res = await c.env.DB.prepare(`DELETE FROM bookings WHERE status = 'cancelled'`).run();
+  return c.json({ ok: true, deleted: res.meta.changes ?? 0 });
 });
 
 // --- Guruh darslari
@@ -215,12 +229,45 @@ adminRoutes.delete('/lessons/:id', async (c) => {
 // --- Jadval sozlamalari
 adminRoutes.get('/schedule-config', async (c) => {
   const db = c.env.DB;
-  const [a, b, d] = await db.batch<Record<string, unknown>>([
+  const [a, b, d, h] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT id, weekday, start_min AS startMin, end_min AS endMin FROM availability_rules ORDER BY weekday, start_min'),
     db.prepare('SELECT id, weekday, start_min AS startMin, end_min AS endMin, label FROM break_rules ORDER BY weekday, start_min'),
     db.prepare('SELECT date, reason FROM days_off WHERE date >= date(\'now\', \'-30 days\') ORDER BY date'),
+    db.prepare(`SELECT date, slot_minutes FROM day_hours WHERE date >= date('now', '-2 days') ORDER BY date`),
   ]);
-  return c.json({ availability: a.results, breaks: b.results, daysOff: d.results });
+  return c.json({
+    availability: a.results,
+    breaks: b.results,
+    daysOff: d.results,
+    dayHours: (h.results as { date: string; slot_minutes: string }[]).map((r) => ({ date: r.date, slots: parseSlotMinutes(r.slot_minutes) })),
+  });
+});
+
+// --- Bitta kunning dars soatlarini alohida belgilash (haftalik jadval o'rniga)
+function dayParam(c: Context<AppEnv>): string {
+  const date = c.req.param('date') ?? '';
+  if (!isValidDate(date)) throw new HttpError(400, 'Sana noto‘g‘ri');
+  if (date < addDays(todayLocal(), -1)) throw new HttpError(400, 'O‘tgan kunni o‘zgartirib bo‘lmaydi');
+  return date;
+}
+
+adminRoutes.put('/day-hours/:date', async (c) => {
+  const date = dayParam(c);
+  const { slots } = await parseJson(c, dayHoursSchema);
+  await c.env.DB.prepare(
+    `INSERT INTO day_hours (date, slot_minutes) VALUES (?, ?)
+     ON CONFLICT (date) DO UPDATE SET slot_minutes = excluded.slot_minutes, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(date, JSON.stringify(slots))
+    .run();
+  return c.json({ ok: true, date, slots });
+});
+
+/** Kunni yana haftalik jadvalga qaytarish */
+adminRoutes.delete('/day-hours/:date', async (c) => {
+  const date = dayParam(c);
+  await c.env.DB.prepare('DELETE FROM day_hours WHERE date = ?').bind(date).run();
+  return c.json({ ok: true });
 });
 
 function replaceRules(table: 'availability_rules' | 'break_rules') {

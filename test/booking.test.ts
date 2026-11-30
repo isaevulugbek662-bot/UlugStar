@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { BOOKING_HORIZON_DAYS } from '../src/worker/routes/public';
 import { addDays, todayLocal } from '../src/worker/lib/time';
 import { api, freeSlot, login, scheduleSlots, student } from './helpers';
 
@@ -26,9 +27,12 @@ describe('ochiq jadval API', () => {
     const res = await api('/api/schedule?days=42');
     expect(res.status).toBe(200);
     expect(res.json.days).toHaveLength(42);
-    // Bron oynasidan (60 kun) keyingi vaqtlar bo'sh ko'rinmaydi
-    const far = await api(`/api/schedule?from=${addDays(todayLocal(), 55)}&days=10`);
-    const beyond = far.json.days.filter((d: { date: string }) => d.date > addDays(todayLocal(), 60));
+    // Bron oynasidan (~6 oy) keyingi vaqtlar bo'sh ko'rinmaydi, oyna ichidagilar esa ochiq
+    const far = await api(`/api/schedule?from=${addDays(todayLocal(), 178)}&days=10`);
+    const inside = far.json.days.filter((d: { date: string }) => d.date <= addDays(todayLocal(), BOOKING_HORIZON_DAYS));
+    expect(inside.length).toBeGreaterThan(0);
+    const beyond = far.json.days.filter((d: { date: string }) => d.date > addDays(todayLocal(), BOOKING_HORIZON_DAYS));
+    expect(beyond.length).toBeGreaterThan(0);
     expect(beyond.flatMap((d: { slots: { status: string }[] }) => d.slots).every((s: { status: string }) => s.status !== 'free')).toBe(true);
   });
 
