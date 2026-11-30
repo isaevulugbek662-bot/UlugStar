@@ -1,7 +1,10 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import { enableAppMode } from './lib/appMode';
 import StudentPage from './pages/StudentPage';
+
+enableAppMode();
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const LearnPage = lazy(() => import('./pages/LearnPage'));

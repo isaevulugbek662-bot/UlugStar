@@ -355,7 +355,7 @@ function BookingsTab() {
       <ul className="space-y-2">
         {data?.bookings.map((b) => (
           <li key={b.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3 ${b.status === 'cancelled' ? 'opacity-60' : ''}`}>
-            <div className="min-w-0">
+            <div className="allow-select min-w-0">
               <div className="font-medium">
                 {b.name} <span className="font-normal text-stone-500">· {b.type === 'group' ? `Guruh: ${b.title}` : 'Individual'}</span>
               </div>
@@ -416,7 +416,7 @@ function GroupsTab() {
               </span>
             </div>
             {l.participants.length > 0 && (
-              <ol className="mt-3 list-decimal space-y-0.5 pl-5 text-sm">
+              <ol className="allow-select mt-3 list-decimal space-y-0.5 pl-5 text-sm">
                 {l.participants.map((p) => (
                   <li key={p.id}>
                     {p.name} —{' '}
@@ -704,7 +704,7 @@ function ChatIdFinder() {
                 {ch.name || 'Nomsiz'} {ch.username && <span className="text-stone-500">@{ch.username}</span>}
               </div>
               <div>
-                Chat ID: <code className="rounded bg-white px-1.5 py-0.5 font-mono">{ch.id}</code>
+                Chat ID: <code className="allow-select rounded bg-white px-1.5 py-0.5 font-mono">{ch.id}</code>
               </div>
             </li>
           ))}
