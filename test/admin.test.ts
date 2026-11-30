@@ -164,6 +164,14 @@ describe('admin boshqaruvi', () => {
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ configured: false, sent: false });
   });
+
+  it('chat ID qidirish faqat admin uchun va token bo‘lmasa xavfsiz javob beradi', async () => {
+    expect((await api('/api/admin/telegram-chats')).status).toBe(401);
+    const cookie = await login();
+    const res = await api('/api/admin/telegram-chats', { cookie });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ tokenConfigured: false, chatIdConfigured: false, chats: [] });
+  });
 });
 
 describe('xavfsizlik sarlavhalari', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../src/worker/lib/auth';
 import { buildDays, generateSlotMinutes, type ScheduleConfig } from '../src/worker/lib/schedule';
-import { bookingMessage, escapeHtml, sendTelegram } from '../src/worker/lib/telegram';
+import { bookingMessage, escapeHtml, extractChats, fetchRecentChats, sendTelegram } from '../src/worker/lib/telegram';
 import { addDays, formatLocal, localToUtcIso, mondayOf, utcToLocal, weekdayOf } from '../src/worker/lib/time';
 import { nameSchema, normalizePhone } from '../src/worker/lib/validation';
 
@@ -105,6 +105,32 @@ describe('telegram', () => {
     expect(calls[0].url).toBe('https://api.telegram.org/botT/sendMessage');
     expect(calls[0].body).toMatchObject({ chat_id: '42', text: 'hello', parse_mode: 'HTML' });
   });
+  it('getUpdates javobidan noyob chatlarni ajratadi', async () => {
+    const updates = {
+      ok: true,
+      result: [
+        { update_id: 1, message: { chat: { id: 555, type: 'private', first_name: 'Roziya', username: 'roziya' }, text: 'salom' } },
+        { update_id: 2, message: { chat: { id: 555, type: 'private', first_name: 'Roziya', username: 'roziya' }, text: 'yana' } },
+        { update_id: 3, message: { chat: { id: -100, type: 'group', title: 'Ustozlar' } } },
+        { update_id: 4, callback_query: {} },
+      ],
+    };
+    expect(extractChats(updates)).toEqual([
+      { id: 555, type: 'private', name: 'Roziya', username: 'roziya' },
+      { id: -100, type: 'group', name: 'Ustozlar', username: null },
+    ]);
+    expect(extractChats(null)).toEqual([]);
+
+    expect(await fetchRecentChats({})).toBeNull();
+    let calledUrl = '';
+    const fake = (async (url: string) => {
+      calledUrl = url;
+      return new Response(JSON.stringify(updates));
+    }) as unknown as typeof fetch;
+    expect(await fetchRecentChats({ TELEGRAM_BOT_TOKEN: 'T' }, fake)).toHaveLength(2);
+    expect(calledUrl).toBe('https://api.telegram.org/botT/getUpdates?limit=100');
+  });
+
   it('Telegram xatosi istisno tashlamaydi', async () => {
     const failing = (async () => {
       throw new Error('network');

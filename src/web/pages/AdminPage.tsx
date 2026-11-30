@@ -603,6 +603,53 @@ function TelegramTab() {
       {error && <Alert>{error}</Alert>}
       {res && !res.configured && <Alert>Telegram sozlanmagan: TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID secret’larini qo‘shing.</Alert>}
       {res?.configured && (res.sent ? <Alert kind="success">Test xabar yuborildi ✓</Alert> : <Alert>Yuborib bo‘lmadi — token va chat ID ni tekshiring.</Alert>)}
+      <ChatIdFinder />
+    </div>
+  );
+}
+
+function ChatIdFinder() {
+  const [data, setData] = useState<Awaited<ReturnType<typeof adminApi.telegramChats>> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-3 border-t border-stone-100 pt-4">
+      <h3 className="text-sm font-semibold">Chat ID ni topish</h3>
+      <p className="text-sm text-stone-600">Avval botingizga Telegram’da istalgan xabar yozing, keyin tugmani bosing.</p>
+      <Button
+        variant="secondary"
+        onClick={async () => {
+          setError(null);
+          try {
+            setData(await adminApi.telegramChats());
+          } catch (e) {
+            setError(errMsg(e));
+          }
+        }}
+      >
+        Chat ID ni topish
+      </Button>
+      {error && <Alert>{error}</Alert>}
+      {data && !data.tokenConfigured && <Alert>Avval TELEGRAM_BOT_TOKEN secret’ini qo‘shing.</Alert>}
+      {data?.tokenConfigured && data.chats.length === 0 && <Alert kind="info">Hech kim yozmagan. Botga xabar yozib, qayta bosing.</Alert>}
+      {data && data.chats.length > 0 && (
+        <ul className="space-y-2">
+          {data.chats.map((ch) => (
+            <li key={ch.id} className="rounded-xl bg-stone-50 p-3 text-sm">
+              <div className="font-medium">
+                {ch.name || 'Nomsiz'} {ch.username && <span className="text-stone-500">@{ch.username}</span>}
+              </div>
+              <div>
+                Chat ID: <code className="rounded bg-white px-1.5 py-0.5 font-mono">{ch.id}</code>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && data.chats.length > 0 && (
+        <p className="text-xs text-stone-500">
+          Terminalda: <code className="font-mono">npx wrangler secret put TELEGRAM_CHAT_ID</code> va yuqoridagi raqamni kiriting.
+        </p>
+      )}
     </div>
   );
 }

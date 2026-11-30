@@ -55,6 +55,10 @@ export const adminApi = {
   putBreaks: (rules: Rule[]) => request('/api/admin/breaks', { ...a, method: 'PUT', json: { rules: strip(rules) } }),
   addDayOff: (date: string, reason?: string) => request('/api/admin/days-off', { ...a, method: 'POST', json: { date, reason } }),
   removeDayOff: (date: string) => request(`/api/admin/days-off/${date}`, { ...a, method: 'DELETE' }),
+  telegramChats: () =>
+    request<{ tokenConfigured: boolean; chatIdConfigured: boolean; chats: { id: number; type: string; name: string; username: string | null }[] }>(
+      '/api/admin/telegram-chats',
+    ),
   telegramTest: () => request<{ configured: boolean; sent: boolean }>('/api/admin/telegram-test', { ...a, method: 'POST' }),
 };
 

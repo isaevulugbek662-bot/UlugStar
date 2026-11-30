@@ -12,7 +12,7 @@ import {
 import { HttpError, isUniqueViolation, parseJson } from '../lib/http';
 import { clientIp, hitRateLimit, resetRateLimit } from '../lib/rateLimit';
 import { isScheduledSlot, loadScheduleConfig } from '../lib/schedule';
-import { sendTelegram } from '../lib/telegram';
+import { fetchRecentChats, sendTelegram } from '../lib/telegram';
 import { isValidDate } from '../lib/time';
 import { dayOffSchema, groupLessonSchema, groupLessonUpdateSchema, loginSchema, rulesSchema } from '../lib/validation';
 
@@ -259,4 +259,15 @@ adminRoutes.post('/telegram-test', async (c) => {
   const configured = !!(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_CHAT_ID);
   const sent = configured && (await sendTelegram(c.env, '✅ Ziya Academy: Telegram bildirishnomalari ishlayapti.'));
   return c.json({ configured, sent });
+});
+
+// Botga "salom" yozgan chatlarni ko'rsatadi — TELEGRAM_CHAT_ID ni topish uchun.
+adminRoutes.get('/telegram-chats', async (c) => {
+  try {
+    const chats = await fetchRecentChats(c.env);
+    return c.json({ tokenConfigured: chats !== null, chatIdConfigured: !!c.env.TELEGRAM_CHAT_ID, chats: chats ?? [] });
+  } catch (err) {
+    console.error('telegram-chats failed', err);
+    throw new HttpError(503, 'Telegram bilan bog‘lanib bo‘lmadi. Bot tokenini tekshiring.');
+  }
 });
