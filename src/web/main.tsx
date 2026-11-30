@@ -10,7 +10,7 @@ const isAdmin = window.location.pathname.startsWith('/admin');
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {isAdmin ? (
-      <Suspense fallback={<div className="p-8 text-center text-stone-500">Yuklanmoqda…</div>}>
+      <Suspense fallback={<div className="p-8 text-center text-white/60">Yuklanmoqda…</div>}>
         <AdminPage />
       </Suspense>
     ) : (

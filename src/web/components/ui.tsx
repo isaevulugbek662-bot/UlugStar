@@ -2,6 +2,19 @@ import { useEffect, type ReactNode } from 'react';
 import type { Slot } from '../lib/api';
 import { formatDayMonth, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/time';
 
+/**
+ * Butun sahifa orqasidagi rasm. `fixed` qatlam (background-attachment emas) — iOS Safari'da ham to'g'ri ishlaydi.
+ * Rasm ustidagi gradient matn o'qilishini ta'minlaydi; rasm yuklanguncha `fallback` rang ko'rinadi.
+ */
+export function PageBackground({ src, fallback, overlay, focus = 'center' }: { src: string; fallback: string; overlay: string; focus?: string }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0" style={{ backgroundColor: fallback }}>
+      <img src={src} alt="" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: focus }} />
+      <div className={`absolute inset-0 ${overlay}`} />
+    </div>
+  );
+}
+
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
@@ -34,8 +47,9 @@ export function Button({
   variant = 'primary',
   className = '',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'ghost' }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'glass' }) {
   const styles = {
+    glass: 'border border-white/25 bg-white/10 text-white backdrop-blur hover:bg-white/20 disabled:border-white/10 disabled:text-white/30',
     primary: 'bg-brand-700 text-white hover:bg-brand-800 disabled:bg-stone-300',
     secondary: 'border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 disabled:text-stone-400',
     danger: 'border border-red-200 bg-white text-red-700 hover:bg-red-50 disabled:text-stone-400',
@@ -81,40 +95,43 @@ export function WeekNav({
   onNext,
   canPrev,
   canNext,
+  onDark = false,
 }: {
   weekStart: string;
   onPrev: () => void;
   onNext: () => void;
   canPrev: boolean;
   canNext: boolean;
+  onDark?: boolean;
 }) {
   const end = new Date(Date.parse(weekStart) + 6 * 86400_000).toISOString().slice(0, 10);
+  const variant = onDark ? 'glass' : 'secondary';
   return (
     <div className="flex items-center justify-between gap-2">
-      <Button variant="secondary" onClick={onPrev} disabled={!canPrev} aria-label="Oldingi hafta" className="w-11 px-0">
+      <Button variant={variant} onClick={onPrev} disabled={!canPrev} aria-label="Oldingi hafta" className="w-11 px-0">
         ‹
       </Button>
       <div className="text-center">
-        <div className="text-sm text-stone-500">Hafta</div>
-        <div className="font-semibold">
+        <div className={`text-sm ${onDark ? 'text-white/60' : 'text-stone-500'}`}>Hafta</div>
+        <div className={`font-semibold ${onDark ? 'text-white' : ''}`}>
           {formatDayMonth(weekStart)} – {formatDayMonth(end)}
         </div>
       </div>
-      <Button variant="secondary" onClick={onNext} disabled={!canNext} aria-label="Keyingi hafta" className="w-11 px-0">
+      <Button variant={variant} onClick={onNext} disabled={!canNext} aria-label="Keyingi hafta" className="w-11 px-0">
         ›
       </Button>
     </div>
   );
 }
 
-export function Legend() {
+export function Legend({ onDark = false }: { onDark?: boolean }) {
   const items = [
     ['bg-white border-brand-600', 'Bo‘sh — individual dars'],
     ['bg-indigo-50 border-indigo-400', 'Guruh darsi — joy bor'],
     ['bg-stone-200 border-stone-300', 'Band / to‘lgan'],
   ];
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-stone-600">
+    <ul className={`flex flex-wrap gap-x-4 gap-y-2 text-xs ${onDark ? 'text-white/80' : 'text-stone-600'}`}>
       {items.map(([cls, label]) => (
         <li key={label} className="flex items-center gap-1.5">
           <span className={`inline-block h-3.5 w-3.5 rounded border ${cls}`} /> {label}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Alert, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { Alert, Button, Field, Legend, Modal, PageBackground, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
 import { addDays, formatFull, formatTime, mondayOf, todayTashkent } from '../lib/time';
 
@@ -37,39 +37,48 @@ export default function StudentPage() {
   const canNext = addDays(weekStart, 7) <= addDays(today, HORIZON_DAYS);
 
   return (
-    <div className="mx-auto min-h-dvh max-w-6xl px-4 pb-16">
+    <>
+    <PageBackground
+      src="/bg/student.webp"
+      fallback="#28302f"
+      focus="60% 32%"
+      overlay="bg-linear-to-b from-black/55 via-black/15 to-black/60"
+    />
+    <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
       <header className="flex items-center justify-between py-5">
         <div className="flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="h-10 w-10" />
+          <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/30" />
           <div>
-            <h1 className="text-lg font-bold leading-tight">Ziya Academy</h1>
-            <p className="text-sm text-stone-500">Kars tili onlayn darslari</p>
+            <h1 className="text-lg font-bold leading-tight text-white">Ziya Academy</h1>
+            <p className="text-sm text-white/70">Kars tili onlayn darslari</p>
           </div>
         </div>
       </header>
 
-      <section className="mb-5 rounded-2xl bg-brand-700 p-5 text-white">
-        <h2 className="text-xl font-semibold">Darsga yoziling</h2>
-        <p className="mt-1 text-sm text-brand-100">
+      <section className="mb-5 rounded-3xl bg-black/30 p-6 text-white shadow-2xl shadow-black/20 ring-1 ring-white/15 backdrop-blur-md sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/90">Yangi tilga eshik</p>
+        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Darsga yoziling</h2>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
           Bo‘sh vaqtni tanlang — individual dars yoki ochiq guruhga qo‘shiling. Har bir dars 60 daqiqa. Vaqtlar Toshkent vaqti bo‘yicha.
         </p>
       </section>
 
-      <div className="sticky top-0 z-10 -mx-4 space-y-3 border-b border-stone-200 bg-stone-50/95 px-4 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-4 space-y-3 border-b border-white/10 bg-stone-950/55 px-4 py-3 backdrop-blur-md sm:rounded-b-2xl">
         <WeekNav
+          onDark
           weekStart={weekStart}
           canPrev={weekStart > firstWeek}
           canNext={canNext}
           onPrev={() => setWeekStart(addDays(weekStart, -7))}
           onNext={() => setWeekStart(addDays(weekStart, 7))}
         />
-        <Legend />
+        <Legend onDark />
       </div>
 
       {error && (
         <div className="mt-4 space-y-3">
           <Alert>{error}</Alert>
-          <Button variant="secondary" onClick={load}>
+          <Button variant="glass" onClick={load}>
             Qayta urinish
           </Button>
         </div>
@@ -88,8 +97,8 @@ export default function StudentPage() {
                 <button
                   key={d.date}
                   onClick={() => setActiveDay(d.date)}
-                  className={`flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 text-sm ${
-                    active ? 'border-brand-700 bg-brand-700 text-white' : 'border-stone-200 bg-white'
+                  className={`flex min-w-16 shrink-0 flex-col items-center rounded-xl border px-3 py-2 text-sm shadow-sm ${
+                    active ? 'border-brand-600 bg-brand-700 text-white' : 'border-white/40 bg-white/90 backdrop-blur'
                   }`}
                 >
                   <span className="font-medium">{dayLabel(d.date, d.weekday, true).split(',')[0]}</span>
@@ -110,14 +119,15 @@ export default function StudentPage() {
 
       <BookingDialog slot={selected} onClose={() => setSelected(null)} onBooked={load} />
 
-      <footer className="mt-12 text-center text-xs text-stone-400">© Ziya Academy · Barcha vaqtlar Asia/Tashkent (UTC+5)</footer>
+      <footer className="mt-12 text-center text-xs text-white/50">© Ziya Academy · Barcha vaqtlar Asia/Tashkent (UTC+5)</footer>
     </div>
+    </>
   );
 }
 
 function DayColumn({ day, hiddenOnMobile, onPick }: { day: Day; hiddenOnMobile: boolean; onPick: (s: Slot) => void }) {
   return (
-    <section className={`${hiddenOnMobile ? 'hidden lg:block' : ''} rounded-2xl border border-stone-200 bg-white p-3`}>
+    <section className={`${hiddenOnMobile ? 'hidden lg:block' : ''} rounded-2xl border border-white/50 bg-white/95 p-3 shadow-xl shadow-black/20 backdrop-blur`}>
       <h3 className="mb-3 text-sm font-semibold">
         <span className="lg:hidden">{dayLabel(day.date, day.weekday)}</span>
         <span className="hidden lg:inline">{dayLabel(day.date, day.weekday, true)}</span>
@@ -153,7 +163,7 @@ function ScheduleSkeleton() {
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-7 lg:gap-2" aria-busy="true" aria-label="Yuklanmoqda">
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className={`${i > 0 ? 'hidden lg:block' : ''} h-64 animate-pulse rounded-2xl bg-stone-200/60`} />
+        <div key={i} className={`${i > 0 ? 'hidden lg:block' : ''} h-64 animate-pulse rounded-2xl bg-white/20`} />
       ))}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Field, Modal, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { Alert, Button, Field, Modal, PageBackground, WeekNav, dayLabel, inputClass } from '../components/ui';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
 import { WEEKDAYS, addDays, formatFull, formatTime, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
@@ -28,51 +28,73 @@ export default function AdminPage() {
     );
   }, []);
 
-  if (auth === 'unknown') return <div className="p-8 text-center text-stone-500">Yuklanmoqda…</div>;
-  if (auth === 'out') return <Login onDone={() => setAuth('in')} />;
+  const background = (
+    <PageBackground src="/bg/admin.webp" fallback="#08080a" focus="50% 45%" overlay="bg-linear-to-b from-black/45 via-black/10 to-black/55" />
+  );
+
+  if (auth === 'unknown')
+    return (
+      <>
+        {background}
+        <div className="relative z-10 p-8 text-center text-white/70">Yuklanmoqda…</div>
+      </>
+    );
+  if (auth === 'out')
+    return (
+      <>
+        {background}
+        <Login onDone={() => setAuth('in')} />
+      </>
+    );
 
   return (
-    <div className="mx-auto min-h-dvh max-w-6xl px-4 pb-16">
-      <header className="flex items-center justify-between py-4">
-        <div className="flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="h-9 w-9" />
-          <div>
-            <h1 className="font-bold leading-tight">Ziya Academy</h1>
-            <p className="text-xs text-stone-500">Admin paneli · Toshkent vaqti</p>
+    <>
+      {background}
+      <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
+        <header className="flex items-center justify-between py-5">
+          <div className="flex items-center gap-3">
+            <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/40" />
+            <div>
+              <h1 className="font-bold leading-tight text-white">Ziya Academy</h1>
+              <p className="text-xs text-white/60">Admin paneli · Toshkent vaqti</p>
+            </div>
           </div>
-        </div>
-        <Button
-          variant="ghost"
-          onClick={async () => {
-            await adminApi.logout().catch(() => {});
-            setAuth('out');
-          }}
-        >
-          Chiqish
-        </Button>
-      </header>
-      <nav className="no-scrollbar -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 px-4">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium ${
-              tab === id ? 'border-brand-700 text-brand-800' : 'border-transparent text-stone-500 hover:text-stone-800'
-            }`}
+          <Button
+            variant="glass"
+            onClick={async () => {
+              await adminApi.logout().catch(() => {});
+              setAuth('out');
+            }}
           >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <AuthGuard onUnauthorized={() => setAuth('out')}>
-        {tab === 'calendar' && <CalendarTab />}
-        {tab === 'bookings' && <BookingsTab />}
-        {tab === 'groups' && <GroupsTab />}
-        {tab === 'hours' && <HoursTab />}
-        {tab === 'daysoff' && <DaysOffTab />}
-        {tab === 'telegram' && <TelegramTab />}
-      </AuthGuard>
-    </div>
+            Chiqish
+          </Button>
+        </header>
+        <nav className="no-scrollbar mb-4 flex gap-1 overflow-x-auto rounded-2xl bg-black/35 p-1.5 ring-1 ring-white/10 backdrop-blur-md">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? 'page' : undefined}
+              className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
+                tab === id ? 'bg-white text-stone-900 shadow' : 'text-white/70 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <main className="rounded-3xl bg-stone-50/95 p-4 shadow-2xl shadow-black/40 ring-1 ring-white/20 backdrop-blur-md sm:p-6">
+          <AuthGuard onUnauthorized={() => setAuth('out')}>
+            {tab === 'calendar' && <CalendarTab />}
+            {tab === 'bookings' && <BookingsTab />}
+            {tab === 'groups' && <GroupsTab />}
+            {tab === 'hours' && <HoursTab />}
+            {tab === 'daysoff' && <DaysOffTab />}
+            {tab === 'telegram' && <TelegramTab />}
+          </AuthGuard>
+        </main>
+      </div>
+    </>
   );
 }
 
@@ -126,8 +148,8 @@ function Login({ onDone }: { onDone: () => void }) {
     }
   }
   return (
-    <div className="flex min-h-dvh items-center justify-center px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+    <div className="relative z-10 flex min-h-dvh items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl bg-white/95 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/30 backdrop-blur-md">
         <div className="text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
           <h1 className="text-lg font-semibold">Admin paneliga kirish</h1>
