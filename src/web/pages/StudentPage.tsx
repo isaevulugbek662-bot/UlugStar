@@ -70,7 +70,7 @@ export default function StudentPage() {
           <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/30" />
           <div>
             <h1 className="text-lg font-bold leading-tight text-white">Ziya Academy</h1>
-            <p className="text-sm text-white/70">Kars tili onlayn darslari</p>
+            <p className="text-sm text-white/70">Koreys tili onlayn darslari</p>
           </div>
         </div>
       </header>

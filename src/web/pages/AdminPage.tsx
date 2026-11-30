@@ -283,7 +283,7 @@ function CalendarTab() {
 }
 
 function CreateGroupDialog({ slot, onClose, onCreated }: { slot: Slot | null; onClose: () => void; onCreated: () => void }) {
-  const [title, setTitle] = useState('Kars tili — guruh');
+  const [title, setTitle] = useState('Koreys tili — guruh');
   const [capacity, setCapacity] = useState(6);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
