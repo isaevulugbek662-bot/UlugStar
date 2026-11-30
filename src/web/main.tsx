@@ -4,17 +4,15 @@ import './index.css';
 import StudentPage from './pages/StudentPage';
 
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const LearnPage = lazy(() => import('./pages/LearnPage'));
 
-const isAdmin = window.location.pathname.startsWith('/admin');
+const path = window.location.pathname;
+const Page = path.startsWith('/admin') ? AdminPage : path.startsWith('/organish') ? LearnPage : StudentPage;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isAdmin ? (
-      <Suspense fallback={<div className="p-8 text-center text-white/60">Yuklanmoqda…</div>}>
-        <AdminPage />
-      </Suspense>
-    ) : (
-      <StudentPage />
-    )}
+    <Suspense fallback={<div className="p-8 text-center text-white/60">Yuklanmoqda…</div>}>
+      <Page />
+    </Suspense>
   </StrictMode>,
 );

@@ -3,6 +3,7 @@ import { WelcomeQuote } from '../components/Quote';
 import { RotatingBackground } from '../components/RotatingBackground';
 import { Alert, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
+import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
 import { randomQuote } from '../lib/quotes';
 import { addDays, formatFull, formatTime, mondayOf, todayTashkent } from '../lib/time';
@@ -73,15 +74,24 @@ export default function StudentPage() {
             <p className="text-sm text-white/70">Koreys tili onlayn darslari</p>
           </div>
         </div>
+        <a
+          href="/organish"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-semibold text-stone-900 shadow-lg shadow-black/20 transition hover:bg-amber-200"
+        >
+          <span aria-hidden="true">🎮</span> O‘rganish
+        </a>
       </header>
 
-      <section className="mb-5 rounded-3xl bg-black/30 p-6 text-white shadow-2xl shadow-black/20 ring-1 ring-white/15 backdrop-blur-md sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/90">Yangi tilga eshik</p>
-        <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Darsga yoziling</h2>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
-          Bo‘sh vaqtni tanlang — individual dars yoki ochiq guruhga qo‘shiling. Har bir dars 60 daqiqa. Vaqtlar Toshkent vaqti bo‘yicha.
-        </p>
-      </section>
+      <div className="mb-5 grid gap-4 lg:grid-cols-[1fr_20rem]">
+        <section className="rounded-3xl bg-black/30 p-6 text-white shadow-2xl shadow-black/20 ring-1 ring-white/15 backdrop-blur-md sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/90">Yangi tilga eshik</p>
+          <h2 className="mt-2 text-2xl font-semibold sm:text-3xl">Darsga yoziling</h2>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/80 sm:text-base">
+            Bo‘sh vaqtni tanlang — individual dars yoki ochiq guruhga qo‘shiling. Har bir dars 60 daqiqa. Vaqtlar Toshkent vaqti bo‘yicha.
+          </p>
+        </section>
+        <WordOfDayCard date={today} />
+      </div>
 
       <div className="sticky top-0 z-20 -mx-4 space-y-3 border-b border-white/10 bg-stone-950/55 px-4 py-3 backdrop-blur-md sm:rounded-b-2xl">
         <WeekNav
@@ -175,6 +185,34 @@ function DayColumn({ day, hiddenOnMobile, onPick }: { day: Day; hiddenOnMobile: 
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+function WordOfDayCard({ date }: { date: string }) {
+  const word = wordOfDay(date);
+  return (
+    <section className="flex flex-col rounded-3xl bg-black/30 p-6 text-white shadow-2xl shadow-black/20 ring-1 ring-white/15 backdrop-blur-md">
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/90">Bugungi so‘z</p>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span lang="ko" className="break-keep text-3xl font-semibold">
+          {word.ko}
+        </span>
+        {canSpeak() && (
+          <button
+            onClick={() => speakKorean(word.ko)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg ring-1 ring-white/25 hover:bg-white/25"
+            aria-label={`Tinglash: ${word.ko}`}
+          >
+            🔊
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-white/60">{word.rr}</p>
+      <p className="mt-1 text-lg font-medium text-amber-100">{word.uz}</p>
+      <a href="/organish" className="mt-auto pt-4 text-sm font-medium text-white/80 underline-offset-4 hover:text-white hover:underline">
+        Ko‘proq so‘z o‘rganish →
+      </a>
     </section>
   );
 }
