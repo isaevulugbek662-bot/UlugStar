@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { WelcomeQuote } from '../components/Quote';
 import { RotatingBackground } from '../components/RotatingBackground';
-import { Alert, BrandHome, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Legend, Modal, SiteFooter, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
@@ -150,7 +150,7 @@ export default function StudentPage() {
 
       <BookingDialog slot={selected} onClose={() => setSelected(null)} onBooked={load} />
 
-      <footer className="mt-12 text-center text-xs text-white/50">© Ziya Academy · Barcha vaqtlar Asia/Tashkent (UTC+5)</footer>
+      <SiteFooter />
     </div>
     </>
   );

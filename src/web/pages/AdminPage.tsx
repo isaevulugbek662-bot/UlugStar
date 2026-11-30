@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { QuoteText, useStagedReveal } from '../components/Quote';
-import { Alert, BrandHome, Button, Field, Modal, PageBackground, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Modal, PageBackground, SiteFooter, SinceBadge, WeekNav, dayLabel, inputClass } from '../components/ui';
 import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
@@ -91,6 +91,7 @@ export default function AdminPage() {
             {tab === 'quotes' && <QuotesTab />}
           </AuthGuard>
         </main>
+        <SiteFooter />
       </div>
     </>
   );
@@ -146,12 +147,17 @@ function Login({ onDone }: { onDone: () => void }) {
     }
   }
   return (
-    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10 lg:flex-row lg:gap-16">
+    <div className="relative z-10 flex min-h-dvh flex-col px-4">
+    <div className="flex flex-1 flex-col items-center justify-center gap-8 py-10 lg:flex-row lg:gap-16">
       <LoginQuote />
       <form onSubmit={submit} className="w-full max-w-sm shrink-0 space-y-4 rounded-3xl bg-white/95 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/30 backdrop-blur-md">
-        <div className="text-center">
-          <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
-          <h1 className="text-lg font-semibold">Admin paneliga kirish</h1>
+        <div className="flex flex-col items-center text-center">
+          <img src="/favicon.svg" alt="" className="mb-3 h-12 w-12 rounded-xl" />
+          <div className="text-lg font-bold">
+            Ziya Academy<sup className="ml-0.5 text-[0.6em] font-semibold text-amber-700">®</sup>
+          </div>
+          <SinceBadge onLight className="mt-1.5" />
+          <h1 className="mt-4 text-sm font-medium text-stone-500">Admin paneliga kirish</h1>
         </div>
         <Field label="Parol">
           <input type="password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required />
@@ -161,6 +167,8 @@ function Login({ onDone }: { onDone: () => void }) {
           {busy ? 'Tekshirilmoqda…' : 'Kirish'}
         </Button>
       </form>
+    </div>
+    <SiteFooter />
     </div>
   );
 }

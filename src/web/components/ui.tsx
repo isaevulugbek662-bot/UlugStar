@@ -36,10 +36,53 @@ export function BrandHome({ subtitle, href = '/', onHome }: { subtitle: string; 
     >
       <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-black/30 transition group-hover:scale-105" />
       <span className="min-w-0">
-        <span className="block text-lg font-bold leading-tight text-white">Ziya Academy</span>
-        <span className="block truncate text-sm text-white/70">{subtitle}</span>
+        <span className="block text-lg font-bold leading-tight text-white">
+          Ziya Academy
+          <sup className="ml-0.5 align-super text-[0.6em] font-semibold text-amber-200/90" aria-label="ro‘yxatdan o‘tgan belgi">
+            ®
+          </sup>
+        </span>
+        <SinceBadge />
+        <span className="mt-0.5 block truncate text-xs text-white/60">{subtitle}</span>
       </span>
     </a>
+  );
+}
+
+/** "— SINCE 2023 —" ko'rinishidagi nafis belgi. */
+export function SinceBadge({ onLight = false, className = '' }: { onLight?: boolean; className?: string }) {
+  const text = onLight ? 'text-amber-700' : 'text-amber-200/90';
+  const line = onLight ? 'bg-amber-600/50' : 'bg-amber-200/60';
+  return (
+    <span className={`flex items-center gap-1.5 text-[10px] font-semibold uppercase leading-none tracking-[0.28em] ${text} ${className}`}>
+      <span aria-hidden="true" className={`h-px w-3 ${line}`} />
+      Since 2023
+      <span aria-hidden="true" className={`h-px w-3 ${line}`} />
+    </span>
+  );
+}
+
+const TELEGRAM_URL = 'https://t.me/UlugStar7';
+
+/** Barcha sahifalar pastidagi imzo: "Powered by UlugStar" — Telegram'ga olib boradi. */
+export function SiteFooter() {
+  return (
+    <footer className="relative z-10 mt-12 flex flex-col items-center gap-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
+      <p className="text-xs text-white/50">© 2023–{new Date().getFullYear()} Ziya Academy® · Barcha vaqtlar Asia/Tashkent (UTC+5)</p>
+      <a
+        href={TELEGRAM_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Powered by UlugStar — Telegram’da yozish"
+        className="group inline-flex items-center gap-2 rounded-full bg-black/30 px-4 py-2 text-xs text-white/70 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-black/45 hover:text-white active:scale-95"
+      >
+        <span>Powered by</span>
+        <span className="font-semibold tracking-wide text-amber-200 group-hover:text-amber-100">UlugStar</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-[#2AABEE]">
+          <path d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24Zm5.56 8.16-1.82 8.6c-.14.6-.5.76-1 .47l-2.78-2.05-1.34 1.29c-.15.15-.27.27-.56.27l.2-2.83 5.15-4.65c.22-.2-.05-.31-.35-.11l-6.37 4-2.74-.86c-.6-.19-.61-.6.12-.88l10.7-4.13c.5-.18.93.12.79.88Z" />
+        </svg>
+      </a>
+    </footer>
   );
 }
 

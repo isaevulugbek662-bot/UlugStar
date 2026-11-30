@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotatingBackground } from '../components/RotatingBackground';
-import { BrandHome, Button, Modal } from '../components/ui';
+import { BrandHome, Button, Modal, SiteFooter } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { CONSONANTS, TOPICS, VOWELS, WORDS, canSpeak, progress, shuffle, speakKorean, type Letter, type Word } from '../lib/korean';
 
@@ -58,6 +58,7 @@ export default function LearnPage() {
           {tab === 'quiz' && <QuizTab />}
         </main>
         {!canSpeak() && <p className="mt-3 text-center text-xs text-white/60">Bu brauzer ovozli talaffuzni qo‘llamaydi.</p>}
+        <SiteFooter />
       </div>
     </>
   );
