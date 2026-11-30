@@ -58,7 +58,7 @@ export function WelcomeQuote({ quote, onEnter }: { quote: Quote; onEnter: () => 
           <img src="/favicon.svg" alt="" className="h-9 w-9 rounded-lg" />
           <div>
             <div className="text-sm font-semibold text-white">
-              Ziya Academy<sup className="ml-0.5 text-[0.6em] text-amber-200/90">®</sup>
+              Verdicee<sup className="ml-0.5 text-[0.6em] text-amber-200/90">®</sup>
             </div>
             <div className="text-xs uppercase tracking-[0.2em] text-amber-200/80">Ilm haqida hikmat · since 2023</div>
           </div>

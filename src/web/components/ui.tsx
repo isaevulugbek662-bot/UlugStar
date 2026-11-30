@@ -37,7 +37,7 @@ export function BrandHome({ subtitle, href = '/', onHome }: { subtitle: string; 
       <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-black/30 transition group-hover:scale-105" />
       <span className="min-w-0">
         <span className="block whitespace-nowrap text-lg font-bold leading-tight text-white">
-          Ziya Academy
+          Verdicee
           <sup className="ml-0.5 align-super text-[0.6em] font-semibold text-amber-200/90" aria-label="ro‘yxatdan o‘tgan belgi">
             ®
           </sup>
@@ -68,7 +68,7 @@ const TELEGRAM_URL = 'https://t.me/UlugStar7';
 export function SiteFooter() {
   return (
     <footer className="relative z-10 mt-12 flex flex-col items-center gap-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center">
-      <p className="text-xs text-white/50">© 2023–{new Date().getFullYear()} Ziya Academy® · Vaqtlar: Toshkent (UTC+5) va Seul (UTC+9)</p>
+      <p className="text-xs text-white/50">© 2023–{new Date().getFullYear()} Verdicee® · Vaqtlar: Toshkent (UTC+5) va Seul (UTC+9)</p>
       <a
         href={TELEGRAM_URL}
         target="_blank"

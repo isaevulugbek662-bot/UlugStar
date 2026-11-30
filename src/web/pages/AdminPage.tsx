@@ -155,7 +155,7 @@ function Login({ onDone }: { onDone: () => void }) {
         <div className="flex flex-col items-center text-center">
           <img src="/favicon.svg" alt="" className="mb-3 h-12 w-12 rounded-xl" />
           <div className="text-lg font-bold">
-            Ziya Academy<sup className="ml-0.5 text-[0.6em] font-semibold text-amber-700">®</sup>
+            Verdicee<sup className="ml-0.5 text-[0.6em] font-semibold text-amber-700">®</sup>
           </div>
           <SinceBadge onLight className="mt-1.5" />
           <h1 className="mt-4 text-sm font-medium text-stone-500">Admin paneliga kirish</h1>

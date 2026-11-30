@@ -146,7 +146,7 @@ const STEPS: Step[] = [
       <>
         <ul className="space-y-2">
           <li>
-            <b>[Z] Ziya Academy</b> belgisini bosing — bosh sahifaga qaytasiz.
+            <b>[V] Verdicee</b> belgisini bosing — bosh sahifaga qaytasiz.
           </li>
           <li>
             <b>«?»</b> tugmasi — shu yo‘riqnomani istalgan vaqt qayta ochadi.

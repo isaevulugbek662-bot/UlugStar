@@ -1,4 +1,4 @@
-# Ziya Academy — Koreys tili darslariga bron qilish platformasi
+# Verdicee — Koreys tili darslariga bron qilish platformasi
 
 O'quvchilar haftalik jadvalni ko'radi, individual darsga yoziladi yoki ochiq guruhga qo'shiladi.
 O'qituvchi admin panelidan jadval, tanaffus, dam olish kunlari, bronlar va guruhlarni boshqaradi

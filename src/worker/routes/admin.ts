@@ -277,7 +277,7 @@ adminRoutes.put('/settings', async (c) => {
 // --- Telegram
 adminRoutes.post('/telegram-test', async (c) => {
   const configured = !!(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_CHAT_ID);
-  const sent = configured && (await sendTelegram(c.env, '✅ Ziya Academy: Telegram bildirishnomalari ishlayapti.'));
+  const sent = configured && (await sendTelegram(c.env, '✅ Verdicee: Telegram bildirishnomalari ishlayapti.'));
   return c.json({ configured, sent });
 });
 
