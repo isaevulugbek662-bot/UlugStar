@@ -7,3 +7,6 @@ dist/
 .env
 .env.*
 *.log
+
+# Admin paroli (faqat shu kompyuterda)
+ADMIN-PAROL.txt

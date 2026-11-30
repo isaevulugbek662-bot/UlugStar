@@ -13,8 +13,7 @@
     {
       "binding": "DB",
       "database_name": "ziya-academy",
-      // `npx wrangler d1 create ziya-academy` natijasidagi ID ni shu yerga qo'ying
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "434156d5-9775-483b-9304-fd8f45f2604d",
       "migrations_dir": "migrations"
     }
   ],
