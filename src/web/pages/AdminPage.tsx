@@ -1,0 +1,608 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Alert, Button, Field, Modal, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
+import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
+import { WEEKDAYS, addDays, formatFull, formatTime, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
+
+type Tab = 'calendar' | 'bookings' | 'groups' | 'hours' | 'daysoff' | 'telegram';
+
+const TABS: [Tab, string][] = [
+  ['calendar', 'Jadval'],
+  ['bookings', 'Bronlar'],
+  ['groups', 'Guruhlar'],
+  ['hours', 'Ish vaqti'],
+  ['daysoff', 'Dam olish'],
+  ['telegram', 'Telegram'],
+];
+
+const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Xatolik yuz berdi');
+
+export default function AdminPage() {
+  const [auth, setAuth] = useState<'unknown' | 'in' | 'out'>('unknown');
+  const [tab, setTab] = useState<Tab>('calendar');
+
+  useEffect(() => {
+    adminApi.me().then(
+      () => setAuth('in'),
+      () => setAuth('out'),
+    );
+  }, []);
+
+  if (auth === 'unknown') return <div className="p-8 text-center text-stone-500">Yuklanmoqda…</div>;
+  if (auth === 'out') return <Login onDone={() => setAuth('in')} />;
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-6xl px-4 pb-16">
+      <header className="flex items-center justify-between py-4">
+        <div className="flex items-center gap-3">
+          <img src="/favicon.svg" alt="" className="h-9 w-9" />
+          <div>
+            <h1 className="font-bold leading-tight">Ziya Academy</h1>
+            <p className="text-xs text-stone-500">Admin paneli · Toshkent vaqti</p>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          onClick={async () => {
+            await adminApi.logout().catch(() => {});
+            setAuth('out');
+          }}
+        >
+          Chiqish
+        </Button>
+      </header>
+      <nav className="no-scrollbar -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-stone-200 px-4">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => setTab(id)}
+            className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium ${
+              tab === id ? 'border-brand-700 text-brand-800' : 'border-transparent text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <AuthGuard onUnauthorized={() => setAuth('out')}>
+        {tab === 'calendar' && <CalendarTab />}
+        {tab === 'bookings' && <BookingsTab />}
+        {tab === 'groups' && <GroupsTab />}
+        {tab === 'hours' && <HoursTab />}
+        {tab === 'daysoff' && <DaysOffTab />}
+        {tab === 'telegram' && <TelegramTab />}
+      </AuthGuard>
+    </div>
+  );
+}
+
+/** Sessiya muddati tugasa, login sahifasiga qaytaradi. */
+function AuthGuard({ children, onUnauthorized }: { children: ReactNode; onUnauthorized: () => void }) {
+  useEffect(() => {
+    const handler = (e: PromiseRejectionEvent) => {
+      if (e.reason instanceof ApiError && e.reason.status === 401) onUnauthorized();
+    };
+    window.addEventListener('unhandledrejection', handler);
+    return () => window.removeEventListener('unhandledrejection', handler);
+  }, [onUnauthorized]);
+  return <>{children}</>;
+}
+
+function useLoader<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const load = useCallback(fn, deps);
+  const reload = useCallback(async () => {
+    setError(null);
+    try {
+      setData(await load());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) window.location.reload();
+      setError(errMsg(e));
+    }
+  }, [load]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { data, error, reload };
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await adminApi.login(password);
+      onDone();
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex min-h-dvh items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="text-center">
+          <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
+          <h1 className="text-lg font-semibold">Admin paneliga kirish</h1>
+        </div>
+        <Field label="Parol">
+          <input type="password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required />
+        </Field>
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" className="w-full" disabled={busy || !password}>
+          {busy ? 'Tekshirilmoqda…' : 'Kirish'}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Jadval (hafta ko'rinishi)
+function CalendarTab() {
+  const today = useMemo(todayTashkent, []);
+  const [weekStart, setWeekStart] = useState(mondayOf(today));
+  const [creating, setCreating] = useState<Slot | null>(null);
+  const { data, error, reload } = useLoader(async () => {
+    const [sched, bookings] = await Promise.all([publicApi.schedule(weekStart, 7), adminApi.bookings('upcoming')]);
+    return { days: sched.days, bookings: bookings.bookings };
+  }, [weekStart]);
+
+  const byStart = useMemo(() => {
+    const m = new Map<string, AdminBooking[]>();
+    for (const b of data?.bookings ?? []) if (b.status === 'confirmed') m.set(b.startsAt, [...(m.get(b.startsAt) ?? []), b]);
+    return m;
+  }, [data]);
+
+  return (
+    <div className="space-y-4">
+      <WeekNav
+        weekStart={weekStart}
+        canPrev={weekStart > mondayOf(today)}
+        canNext
+        onPrev={() => setWeekStart(addDays(weekStart, -7))}
+        onNext={() => setWeekStart(addDays(weekStart, 7))}
+      />
+      <p className="text-sm text-stone-500">Bo‘sh slotni bosib, shu vaqtga guruh darsi yarating.</p>
+      {error && <Alert>{error}</Alert>}
+      {data && (
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-7 lg:gap-2">
+          {data.days.map((d: Day) => (
+            <section key={d.date} className="rounded-2xl border border-stone-200 bg-white p-3">
+              <h3 className="mb-2 text-sm font-semibold">{dayLabel(d.date, d.weekday, true)}</h3>
+              {d.slots.length === 0 && <p className="py-4 text-center text-xs text-stone-400">{d.dayOff ? 'Dam olish' : 'Dars yo‘q'}</p>}
+              <ul className="space-y-1.5">
+                {d.slots.map((s) => {
+                  const people = byStart.get(s.startsAt) ?? [];
+                  const color =
+                    s.status === 'free'
+                      ? 'border-brand-600/40 bg-white hover:bg-brand-50'
+                      : s.status === 'past'
+                        ? 'border-stone-200 bg-stone-50 text-stone-400'
+                        : s.group
+                          ? 'border-indigo-300 bg-indigo-50'
+                          : 'border-amber-300 bg-amber-50';
+                  return (
+                    <li key={s.startsAt}>
+                      <button
+                        disabled={s.status !== 'free'}
+                        onClick={() => setCreating(s)}
+                        className={`w-full rounded-lg border px-2 py-1.5 text-left text-xs disabled:cursor-default ${color}`}
+                      >
+                        <div className="font-semibold tabular-nums">{formatTime(s.startsAt)}</div>
+                        {s.group && (
+                          <div>
+                            {s.group.title} · {s.group.capacity - s.group.remaining}/{s.group.capacity}
+                          </div>
+                        )}
+                        {!s.group && people.map((p) => <div key={p.id} className="truncate">{p.name}</div>)}
+                        {s.status === 'free' && <div className="text-stone-400">bo‘sh</div>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      <CreateGroupDialog slot={creating} onClose={() => setCreating(null)} onCreated={reload} />
+    </div>
+  );
+}
+
+function CreateGroupDialog({ slot, onClose, onCreated }: { slot: Slot | null; onClose: () => void; onCreated: () => void }) {
+  const [title, setTitle] = useState('Kars tili — guruh');
+  const [capacity, setCapacity] = useState(6);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setError(null), [slot]);
+  if (!slot) return null;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await adminApi.createLesson({ startsAt: slot!.startsAt, title, capacity });
+      onCreated();
+      onClose();
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title="Guruh darsi yaratish">
+      <form onSubmit={submit} className="space-y-4">
+        <p className="rounded-xl bg-stone-50 p-3 text-sm font-medium">{formatFull(slot.startsAt)} · 60 daqiqa</p>
+        <Field label="Guruh nomi">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required />
+        </Field>
+        <Field label="Sig‘im (o‘quvchilar soni)">
+          <input type="number" min={2} max={50} className={inputClass} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />
+        </Field>
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" className="w-full" disabled={busy}>
+          Yaratish
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Bronlar
+function BookingsTab() {
+  const [scope, setScope] = useState<'upcoming' | 'past'>('upcoming');
+  const { data, error, reload } = useLoader(() => adminApi.bookings(scope), [scope]);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function cancel(b: AdminBooking) {
+    if (!confirm(`${b.name} — ${formatFull(b.startsAt)} bronini bekor qilasizmi?`)) return;
+    try {
+      await adminApi.cancelBooking(b.id);
+      setMsg('Bron bekor qilindi');
+      reload();
+    } catch (e) {
+      setMsg(errMsg(e));
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        <Button variant={scope === 'upcoming' ? 'primary' : 'secondary'} onClick={() => setScope('upcoming')}>
+          Kelgusi
+        </Button>
+        <Button variant={scope === 'past' ? 'primary' : 'secondary'} onClick={() => setScope('past')}>
+          O‘tgan
+        </Button>
+      </div>
+      {msg && <Alert kind="info">{msg}</Alert>}
+      {error && <Alert>{error}</Alert>}
+      {data?.bookings.length === 0 && <p className="py-8 text-center text-stone-500">Bronlar yo‘q</p>}
+      <ul className="space-y-2">
+        {data?.bookings.map((b) => (
+          <li key={b.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3 ${b.status === 'cancelled' ? 'opacity-60' : ''}`}>
+            <div className="min-w-0">
+              <div className="font-medium">
+                {b.name} <span className="font-normal text-stone-500">· {b.type === 'group' ? `Guruh: ${b.title}` : 'Individual'}</span>
+              </div>
+              <div className="text-sm text-stone-600">{formatFull(b.startsAt)}</div>
+              <a href={`tel:${b.phone}`} className="text-sm text-brand-700 underline-offset-2 hover:underline">
+                {b.phone}
+              </a>
+            </div>
+            {b.status === 'confirmed' ? (
+              scope === 'upcoming' && (
+                <Button variant="danger" onClick={() => cancel(b)}>
+                  Bekor qilish
+                </Button>
+              )
+            ) : (
+              <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600">Bekor qilingan</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Guruhlar
+function GroupsTab() {
+  const { data, error, reload } = useLoader(() => adminApi.lessons(), []);
+  const [editing, setEditing] = useState<AdminLesson | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function cancel(l: AdminLesson) {
+    if (!confirm(`"${l.title}" guruh darsini bekor qilasizmi? ${l.booked} ta bron ham bekor qilinadi.`)) return;
+    try {
+      await adminApi.cancelLesson(l.id);
+      setMsg('Guruh darsi bekor qilindi');
+      reload();
+    } catch (e) {
+      setMsg(errMsg(e));
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-stone-500">Yangi guruh darsi yaratish uchun «Jadval» bo‘limida bo‘sh slotni bosing.</p>
+      {msg && <Alert kind="info">{msg}</Alert>}
+      {error && <Alert>{error}</Alert>}
+      {data?.lessons.length === 0 && <p className="py-8 text-center text-stone-500">Kelgusi guruh darslari yo‘q</p>}
+      <ul className="grid gap-3 md:grid-cols-2">
+        {data?.lessons.map((l) => (
+          <li key={l.id} className="rounded-2xl border border-stone-200 bg-white p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-semibold">{l.title}</div>
+                <div className="text-sm text-stone-600">{formatFull(l.startsAt)}</div>
+              </div>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${l.booked >= l.capacity ? 'bg-stone-200' : 'bg-indigo-100 text-indigo-800'}`}>
+                {l.booked}/{l.capacity}
+              </span>
+            </div>
+            {l.participants.length > 0 && (
+              <ol className="mt-3 list-decimal space-y-0.5 pl-5 text-sm">
+                {l.participants.map((p) => (
+                  <li key={p.id}>
+                    {p.name} —{' '}
+                    <a href={`tel:${p.phone}`} className="text-brand-700">
+                      {p.phone}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="mt-3 flex gap-2">
+              <Button variant="secondary" onClick={() => setEditing(l)}>
+                Tahrirlash
+              </Button>
+              <Button variant="danger" onClick={() => cancel(l)}>
+                Bekor qilish
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {editing && <EditGroupDialog lesson={editing} onClose={() => setEditing(null)} onSaved={reload} />}
+    </div>
+  );
+}
+
+function EditGroupDialog({ lesson, onClose, onSaved }: { lesson: AdminLesson; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(lesson.title);
+  const [capacity, setCapacity] = useState(lesson.capacity);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await adminApi.updateLesson(lesson.id, { title, capacity });
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title="Guruhni tahrirlash">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Guruh nomi">
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} required />
+        </Field>
+        <Field label={`Sig‘im (hozir yozilgan: ${lesson.booked})`}>
+          <input type="number" min={Math.max(2, lesson.booked)} max={50} className={inputClass} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} />
+        </Field>
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" className="w-full">
+          Saqlash
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Ish vaqti va tanaffuslar
+function HoursTab() {
+  const { data, error, reload } = useLoader(() => adminApi.config(), []);
+  if (error) return <Alert>{error}</Alert>;
+  if (!data) return null;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <RulesEditor
+        key={`a${JSON.stringify(data.availability)}`}
+        title="Haftalik ish vaqti"
+        hint="Har bir oraliq 60 daqiqalik darslarga bo‘linadi."
+        initial={data.availability}
+        save={adminApi.putAvailability}
+        onSaved={reload}
+      />
+      <RulesEditor
+        key={`b${JSON.stringify(data.breaks)}`}
+        title="Tanaffuslar"
+        hint="Tanaffusga to‘g‘ri kelgan darslar jadvaldan olib tashlanadi."
+        initial={data.breaks}
+        save={adminApi.putBreaks}
+        onSaved={reload}
+        withLabel
+      />
+    </div>
+  );
+}
+
+function RulesEditor({
+  title,
+  hint,
+  initial,
+  save,
+  onSaved,
+  withLabel,
+}: {
+  title: string;
+  hint: string;
+  initial: Rule[];
+  save: (r: Rule[]) => Promise<unknown>;
+  onSaved: () => void;
+  withLabel?: boolean;
+}) {
+  const [rules, setRules] = useState<Rule[]>(initial);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const update = (i: number, patch: Partial<Rule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  async function submit() {
+    setMsg(null);
+    try {
+      await save(rules);
+      setMsg({ kind: 'success', text: 'Saqlandi' });
+      onSaved();
+    } catch (e) {
+      setMsg({ kind: 'error', text: errMsg(e) });
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+      <div>
+        <h2 className="font-semibold">{title}</h2>
+        <p className="text-sm text-stone-500">{hint}</p>
+      </div>
+      {WEEKDAYS.map((wd, weekday) => {
+        const items = rules.map((r, i) => [r, i] as const).filter(([r]) => r.weekday === weekday);
+        return (
+          <div key={wd} className="border-t border-stone-100 pt-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-sm font-medium">{wd}</span>
+              <button
+                type="button"
+                className="text-sm text-brand-700 hover:underline"
+                onClick={() => setRules([...rules, { weekday, startMin: 9 * 60, endMin: withLabel ? 13 * 60 : 18 * 60, label: withLabel ? 'Tanaffus' : undefined }])}
+              >
+                + qo‘shish
+              </button>
+            </div>
+            {items.length === 0 && <p className="text-xs text-stone-400">{withLabel ? 'Tanaffus yo‘q' : 'Dam olish kuni'}</p>}
+            {items.map(([r, i]) => (
+              <div key={i} className="mb-2 flex flex-wrap items-center gap-2">
+                <input type="time" step={900} className={`${inputClass} w-28`} value={minutesToHHMM(r.startMin)} onChange={(e) => update(i, { startMin: hhmmToMinutes(e.target.value) })} />
+                <span>–</span>
+                <input
+                  type="time"
+                  step={900}
+                  className={`${inputClass} w-28`}
+                  value={minutesToHHMM(r.endMin % 1440)}
+                  onChange={(e) => update(i, { endMin: hhmmToMinutes(e.target.value) || 1440 })}
+                />
+                {withLabel && (
+                  <input className={`${inputClass} w-32 flex-1`} value={r.label ?? ''} placeholder="Izoh" onChange={(e) => update(i, { label: e.target.value })} maxLength={60} />
+                )}
+                <button type="button" onClick={() => setRules(rules.filter((_, j) => j !== i))} className="rounded-lg p-2 text-red-600 hover:bg-red-50" aria-label="O‘chirish">
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <Button onClick={submit} className="w-full">
+        Saqlash
+      </Button>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Dam olish kunlari
+function DaysOffTab() {
+  const { data, error, reload } = useLoader<ScheduleConfig>(() => adminApi.config(), []);
+  const [date, setDate] = useState(todayTashkent());
+  const [reason, setReason] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function add(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await adminApi.addDayOff(date, reason || undefined);
+      setReason('');
+      setMsg(null);
+      reload();
+    } catch (err) {
+      setMsg(errMsg(err));
+    }
+  }
+
+  return (
+    <div className="max-w-xl space-y-4">
+      <form onSubmit={add} className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+        <h2 className="font-semibold">Dam olish kuni qo‘shish</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Sana">
+            <input type="date" className={inputClass} value={date} min={todayTashkent()} onChange={(e) => setDate(e.target.value)} required />
+          </Field>
+          <Field label="Sabab (ixtiyoriy)">
+            <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={100} />
+          </Field>
+        </div>
+        <p className="text-xs text-stone-500">Diqqat: shu kundagi mavjud bronlar avtomatik bekor qilinmaydi — ularni «Bronlar» bo‘limida tekshiring.</p>
+        {msg && <Alert>{msg}</Alert>}
+        <Button type="submit">Qo‘shish</Button>
+      </form>
+      {error && <Alert>{error}</Alert>}
+      <ul className="space-y-2">
+        {data?.daysOff.map((d) => (
+          <li key={d.date} className="flex items-center justify-between rounded-xl border bg-white p-3">
+            <div>
+              <div className="font-medium">{dayLabel(d.date, (new Date(d.date).getUTCDay() + 6) % 7)}</div>
+              {d.reason && <div className="text-sm text-stone-500">{d.reason}</div>}
+            </div>
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                await adminApi.removeDayOff(d.date);
+                reload();
+              }}
+            >
+              O‘chirish
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Telegram
+function TelegramTab() {
+  const [res, setRes] = useState<{ configured: boolean; sent: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="max-w-xl space-y-4 rounded-2xl border border-stone-200 bg-white p-4">
+      <h2 className="font-semibold">Telegram bildirishnomalari</h2>
+      <p className="text-sm text-stone-600">
+        Har bir yangi bron haqida xabar Telegram’ga yuboriladi. Bot tokeni va chat ID Cloudflare secret’larida saqlanadi (README’ga qarang).
+      </p>
+      <Button
+        onClick={async () => {
+          setError(null);
+          try {
+            setRes(await adminApi.telegramTest());
+          } catch (e) {
+            setError(errMsg(e));
+          }
+        }}
+      >
+        Test xabar yuborish
+      </Button>
+      {error && <Alert>{error}</Alert>}
+      {res && !res.configured && <Alert>Telegram sozlanmagan: TELEGRAM_BOT_TOKEN va TELEGRAM_CHAT_ID secret’larini qo‘shing.</Alert>}
+      {res?.configured && (res.sent ? <Alert kind="success">Test xabar yuborildi ✓</Alert> : <Alert>Yuborib bo‘lmadi — token va chat ID ni tekshiring.</Alert>)}
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+# Nusxa oling: .dev.vars.example -> .dev.vars  (.dev.vars GitHub'ga yuklanmaydi)
+# `npm run hash-password -- "sizning-parolingiz"` natijasini qo'ying:
+ADMIN_PASSWORD_HASH=
+# Ixtiyoriy: Telegram bildirishnomalari
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
