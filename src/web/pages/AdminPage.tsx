@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { QuoteText, useStagedReveal } from '../components/Quote';
-import { Alert, Button, Field, Modal, PageBackground, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Modal, PageBackground, WeekNav, dayLabel, inputClass } from '../components/ui';
 import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
@@ -55,13 +55,7 @@ export default function AdminPage() {
       {background}
       <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
         <header className="flex items-center justify-between py-5">
-          <div className="flex items-center gap-3">
-            <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/40" />
-            <div>
-              <h1 className="font-bold leading-tight text-white">Ziya Academy</h1>
-              <p className="text-xs text-white/60">Admin paneli · Toshkent vaqti</p>
-            </div>
-          </div>
+          <BrandHome href="/admin" subtitle="Admin paneli · Toshkent vaqti" onHome={() => setTab('calendar')} />
           <Button
             variant="glass"
             onClick={async () => {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotatingBackground } from '../components/RotatingBackground';
-import { Button, Modal } from '../components/ui';
+import { BrandHome, Button, Modal } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { CONSONANTS, TOPICS, VOWELS, WORDS, canSpeak, progress, shuffle, speakKorean, type Letter, type Word } from '../lib/korean';
 
@@ -19,18 +19,12 @@ export default function LearnPage() {
       <RotatingBackground images={STUDENT_BACKGROUNDS} />
       <div className="relative z-10 mx-auto min-h-dvh max-w-4xl px-4 pb-16">
         <header className="flex items-center justify-between gap-3 py-5">
-          <a href="/" className="flex items-center gap-3">
-            <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/30" />
-            <div>
-              <div className="text-lg font-bold leading-tight text-white">Ziya Academy</div>
-              <div className="text-sm text-white/70">Koreys tilini o‘rganamiz</div>
-            </div>
-          </a>
+          <BrandHome subtitle="Koreys tilini o‘rganamiz" />
           <a
             href="/"
-            className="inline-flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-medium text-white backdrop-blur hover:bg-white/20"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-medium text-white backdrop-blur hover:bg-white/20"
           >
-            ← Darsga yozilish
+            <span aria-hidden="true">←</span> Orqaga
           </a>
         </header>
 

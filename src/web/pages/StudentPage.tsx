@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { WelcomeQuote } from '../components/Quote';
 import { RotatingBackground } from '../components/RotatingBackground';
-import { Alert, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { Alert, BrandHome, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { canSpeak, speakKorean, wordOfDay } from '../lib/korean';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
@@ -67,13 +67,14 @@ export default function StudentPage() {
     {showWelcome && <WelcomeQuote quote={quote} onEnter={enter} />}
     <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
       <header className="flex items-center justify-between py-5">
-        <div className="flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl shadow-lg shadow-black/30" />
-          <div>
-            <h1 className="text-lg font-bold leading-tight text-white">Ziya Academy</h1>
-            <p className="text-sm text-white/70">Koreys tili onlayn darslari</p>
-          </div>
-        </div>
+        <BrandHome
+          subtitle="Koreys tili onlayn darslari"
+          onHome={() => {
+            setSelected(null);
+            setWeekStart(firstWeek);
+            setActiveDay(today);
+          }}
+        />
         <a
           href="/organish"
           className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-semibold text-stone-900 shadow-lg shadow-black/20 transition hover:bg-amber-200"

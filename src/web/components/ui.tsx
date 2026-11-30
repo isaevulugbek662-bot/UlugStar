@@ -15,6 +15,34 @@ export function PageBackground({ src, fallback, overlay, focus = 'center' }: { s
   );
 }
 
+/**
+ * Sarlavhadagi "Z" logotipi va nomi — bosilganda bosh sahifaga qaytaradi.
+ * Allaqachon bosh sahifada bo'lsa: tepaga silliq ko'tariladi va `onHome` (masalan, joriy haftaga qaytish) chaqiriladi.
+ */
+export function BrandHome({ subtitle, href = '/', onHome }: { subtitle: string; href?: string; onHome?: () => void }) {
+  return (
+    <a
+      href={href}
+      aria-label="Bosh sahifaga qaytish"
+      title="Bosh sahifa"
+      onClick={(e) => {
+        if (window.location.pathname === href) {
+          e.preventDefault();
+          onHome?.();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }}
+      className="group -m-1.5 flex min-w-0 items-center gap-3 rounded-2xl p-1.5 transition hover:bg-white/10 active:scale-[0.97]"
+    >
+      <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-black/30 transition group-hover:scale-105" />
+      <span className="min-w-0">
+        <span className="block text-lg font-bold leading-tight text-white">Ziya Academy</span>
+        <span className="block truncate text-sm text-white/70">{subtitle}</span>
+      </span>
+    </a>
+  );
+}
+
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
