@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { HelpButton, HowToGuide, guideSeen } from '../components/HowToGuide';
 import { WelcomeQuote } from '../components/Quote';
 import { RotatingBackground } from '../components/RotatingBackground';
 import { Alert, BrandHome, Button, Field, Legend, Modal, SiteFooter, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
@@ -23,6 +24,8 @@ export default function StudentPage() {
   // Har bir yangi tashrifda (brauzer sessiyasida bir marta) avval hikmatli so'z ko'rsatiladi
   const [quote] = useState(randomQuote);
   const [showWelcome, setShowWelcome] = useState(() => !welcomeSeen());
+  // Yo'riqnoma: birinchi marta kirganda hikmatdan keyin avtomatik, keyin «?» tugmasi bilan
+  const [showGuide, setShowGuide] = useState(() => welcomeSeen() && !guideSeen());
   const enter = useCallback(() => {
     try {
       sessionStorage.setItem(WELCOME_KEY, '1');
@@ -30,6 +33,7 @@ export default function StudentPage() {
       /* private rejim */
     }
     setShowWelcome(false);
+    if (!guideSeen()) setShowGuide(true);
   }, []);
   const today = useMemo(todayTashkent, []);
   const firstWeek = mondayOf(today);
@@ -65,8 +69,9 @@ export default function StudentPage() {
     <>
     <RotatingBackground images={STUDENT_BACKGROUNDS} />
     {showWelcome && <WelcomeQuote quote={quote} onEnter={enter} />}
+    <HowToGuide open={showGuide && !showWelcome} onClose={() => setShowGuide(false)} />
     <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
-      <header className="flex items-center justify-between py-5">
+      <header className="flex items-center justify-between gap-2 py-5">
         <BrandHome
           subtitle="Koreys tili onlayn darslari"
           onHome={() => {
@@ -75,12 +80,17 @@ export default function StudentPage() {
             setActiveDay(today);
           }}
         />
-        <a
-          href="/organish"
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-semibold text-stone-900 shadow-lg shadow-black/20 transition hover:bg-amber-200"
-        >
-          <span aria-hidden="true">🎮</span> O‘rganish
-        </a>
+        <div className="flex shrink-0 items-center gap-2">
+          <a
+            href="/organish"
+            aria-label="O‘rganish"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl bg-amber-300 px-3 text-sm font-semibold text-stone-900 shadow-lg shadow-black/20 transition hover:bg-amber-200"
+          >
+            <span aria-hidden="true">🎮</span>
+            <span className="max-[419px]:hidden">O‘rganish</span>
+          </a>
+          <HelpButton onClick={() => setShowGuide(true)} />
+        </div>
       </header>
 
       <div className="mb-5 grid gap-4 lg:grid-cols-[1fr_20rem]">

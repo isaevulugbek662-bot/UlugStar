@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { HelpButton, HowToGuide, LEARN_STEP } from '../components/HowToGuide';
 import { RotatingBackground } from '../components/RotatingBackground';
 import { BrandHome, Button, Modal, SiteFooter } from '../components/ui';
 import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
@@ -14,18 +15,25 @@ const TABS: [Tab, string, string][] = [
 
 export default function LearnPage() {
   const [tab, setTab] = useState<Tab>('alphabet');
+  const [guide, setGuide] = useState(false);
   return (
     <>
       <RotatingBackground images={STUDENT_BACKGROUNDS} />
+      <HowToGuide open={guide} onClose={() => setGuide(false)} startAt={LEARN_STEP} />
       <div className="relative z-10 mx-auto min-h-dvh max-w-4xl px-4 pb-16">
-        <header className="flex items-center justify-between gap-3 py-5">
+        <header className="flex items-center justify-between gap-2 py-5">
           <BrandHome subtitle="Koreys tilini o‘rganamiz" />
-          <a
-            href="/"
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-medium text-white backdrop-blur hover:bg-white/20"
-          >
-            <span aria-hidden="true">←</span> Orqaga
-          </a>
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href="/"
+              aria-label="Orqaga"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 text-sm font-medium text-white backdrop-blur hover:bg-white/20"
+            >
+              <span aria-hidden="true">←</span>
+              <span className="max-[419px]:hidden">Orqaga</span>
+            </a>
+            <HelpButton onClick={() => setGuide(true)} />
+          </div>
         </header>
 
         <section className="mb-4 rounded-3xl bg-black/30 p-6 text-white ring-1 ring-white/15 backdrop-blur-md">
@@ -149,9 +157,15 @@ function AlphabetTab() {
 
 // ---------------------------------------------------------------- Kartochkalar
 function CardsTab() {
-  const [topic, setTopic] = useState<string>(TOPICS[0]);
+  const [topicName, setTopicName] = useState<string>(TOPICS[0].name);
+  const topic = TOPICS.find((x) => x.name === topicName) ?? TOPICS[0];
+  const [mode, setMode] = useState<'cards' | 'list'>('cards');
   const [known, setKnown] = useState<string[]>(progress.known);
-  const deck = useMemo(() => shuffle(WORDS.filter((w) => w.topic === topic)), [topic]);
+  // Tartibli mavzular (sonlar, hafta kunlari) ketma-ket, qolganlari aralash
+  const deck = useMemo(() => {
+    const words = WORDS.filter((w) => w.topic === topic.name);
+    return topic.ordered ? words : shuffle(words);
+  }, [topic]);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const word = deck[i % deck.length];
@@ -162,6 +176,12 @@ function CardsTab() {
     progress.setKnown(next);
     setFlipped(false);
     setI(i + 1);
+  }
+
+  function chooseTopic(name: string) {
+    setTopicName(name);
+    setI(0);
+    setFlipped(false);
   }
 
   const pct = Math.round((known.length / WORDS.length) * 100);
@@ -180,28 +200,84 @@ function CardsTab() {
         </div>
       </div>
 
-      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
-        {TOPICS.map((t) => {
-          const total = WORDS.filter((w) => w.topic === t).length;
-          const done = WORDS.filter((w) => w.topic === t && known.includes(w.ko)).length;
+      <div className="flex flex-wrap gap-2">
+        {TOPICS.map((tp) => {
+          const total = WORDS.filter((w) => w.topic === tp.name).length;
+          const done = WORDS.filter((w) => w.topic === tp.name && known.includes(w.ko)).length;
+          const active = topic.name === tp.name;
           return (
             <button
-              key={t}
-              onClick={() => {
-                setTopic(t);
-                setI(0);
-                setFlipped(false);
-              }}
-              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium ${
-                topic === t ? 'border-brand-700 bg-brand-700 text-white' : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+              key={tp.name}
+              onClick={() => chooseTopic(tp.name)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition ${
+                active ? 'border-brand-700 bg-brand-700 text-white' : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
               }`}
             >
-              {t} {done === total && '✓'}
+              <span aria-hidden="true">{tp.emoji}</span>
+              {tp.name}
+              <span className={`text-xs ${active ? 'text-white/70' : 'text-stone-400'}`}>{done === total ? '✓' : `${done}/${total}`}</span>
             </button>
           );
         })}
       </div>
 
+      {topic.note && <p className="rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">ℹ️ {topic.note}</p>}
+
+      <div className="flex items-center justify-between gap-3">
+        <div className="inline-flex rounded-xl bg-stone-200/70 p-1 text-sm font-medium">
+          {(
+            [
+              ['cards', '🃏 Kartochka'],
+              ['list', '📋 Ro‘yxat'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setMode(id)}
+              className={`rounded-lg px-3 py-1.5 transition ${mode === id ? 'bg-white text-stone-900 shadow' : 'text-stone-600'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {mode === 'cards' && (
+          <span className="text-sm text-stone-500">
+            {(i % deck.length) + 1} / {deck.length}
+          </span>
+        )}
+      </div>
+
+      {mode === 'list' ? (
+        <ol className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+          {deck.map((w, idx) => (
+            <li key={w.ko} className="flex items-center gap-3 px-4 py-3">
+              <span className="w-6 shrink-0 text-right text-xs text-stone-400">{idx + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span lang="ko" className="block break-keep text-xl font-semibold leading-snug">
+                  {w.ko}
+                  {known.includes(w.ko) && (
+                    <span className="ml-2 align-middle text-sm text-emerald-600" aria-label="yodlangan">
+                      ✓
+                    </span>
+                  )}
+                </span>
+                <span className="block break-words text-xs text-stone-500">{w.rr}</span>
+                <span className="mt-0.5 block text-sm font-medium text-brand-800">{w.uz}</span>
+              </span>
+              {canSpeak() && (
+                <button
+                  onClick={() => speakKorean(w.ko)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-100 hover:bg-brand-50"
+                  aria-label={`Tinglash: ${w.ko}`}
+                >
+                  🔊
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+      <>
       <button
         onClick={() => setFlipped(!flipped)}
         className="relative flex min-h-64 w-full flex-col items-center justify-center rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-lg transition active:scale-[0.99]"
@@ -228,6 +304,8 @@ function CardsTab() {
         </Button>
         <Button onClick={() => answer(true)}>✓ Bilaman</Button>
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -241,13 +319,23 @@ interface Question {
 
 const QUESTIONS = 10;
 
+/** Ma'no kaliti: "1 — bir" va "1 — bir (xitoycha)" bir xil ma'no — bitta savolda birga chiqmasin. */
+const meaning = (w: Word) => /^\d+/.exec(w.uz)?.[0] ?? w.uz;
+
 function makeQuiz(): Question[] {
   return shuffle(WORDS)
     .slice(0, QUESTIONS)
     .map((word) => {
       const sameTopic = WORDS.filter((w) => w.topic === word.topic && w.ko !== word.ko);
       const others = WORDS.filter((w) => w.topic !== word.topic);
-      const wrong = [...shuffle(sameTopic).slice(0, 2), ...shuffle(others)].filter((w, idx, arr) => arr.findIndex((x) => x.uz === w.uz) === idx && w.uz !== word.uz).slice(0, 3);
+      const seen = new Set([meaning(word)]);
+      const wrong: Word[] = [];
+      for (const w of [...shuffle(sameTopic).slice(0, 2), ...shuffle(others)]) {
+        if (wrong.length === 3) break;
+        if (seen.has(meaning(w))) continue;
+        seen.add(meaning(w));
+        wrong.push(w);
+      }
       return { word, toUz: Math.random() < 0.6, options: shuffle([word, ...wrong]) };
     });
 }
@@ -346,7 +434,8 @@ function QuizTab() {
       </div>
 
       <div className="rounded-3xl bg-white p-6 text-center shadow-lg">
-        <div className="text-sm text-stone-500">{q.toUz ? 'Bu so‘z o‘zbekchada nima?' : 'Koreyschasini toping:'}</div>
+        <div className="text-xs font-medium uppercase tracking-wider text-brand-700">{TOPICS.find((tp) => tp.name === q.word.topic)?.emoji} {q.word.topic}</div>
+        <div className="mt-1 text-sm text-stone-500">{q.toUz ? 'Bu so‘z o‘zbekchada nima?' : 'Koreyschasini toping:'}</div>
         <div lang={q.toUz ? 'ko' : 'uz'} className="mt-2 break-keep text-4xl font-semibold">
           {prompt}
         </div>

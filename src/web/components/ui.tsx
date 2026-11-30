@@ -36,7 +36,7 @@ export function BrandHome({ subtitle, href = '/', onHome }: { subtitle: string; 
     >
       <img src="/favicon.svg" alt="" className="h-10 w-10 shrink-0 rounded-xl shadow-lg shadow-black/30 transition group-hover:scale-105" />
       <span className="min-w-0">
-        <span className="block text-lg font-bold leading-tight text-white">
+        <span className="block whitespace-nowrap text-lg font-bold leading-tight text-white">
           Ziya Academy
           <sup className="ml-0.5 align-super text-[0.6em] font-semibold text-amber-200/90" aria-label="ro‘yxatdan o‘tgan belgi">
             ®
