@@ -1,11 +1,35 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Alert, Button, Field, Legend, Modal, PageBackground, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { WelcomeQuote } from '../components/Quote';
+import { RotatingBackground } from '../components/RotatingBackground';
+import { Alert, Button, Field, Legend, Modal, WeekNav, dayLabel, inputClass, slotClasses, slotLabel } from '../components/ui';
+import { STUDENT_BACKGROUNDS } from '../lib/backgrounds';
 import { ApiError, publicApi, type Booking, type Day, type Slot } from '../lib/api';
+import { randomQuote } from '../lib/quotes';
 import { addDays, formatFull, formatTime, mondayOf, todayTashkent } from '../lib/time';
 
 const HORIZON_DAYS = 60;
+const WELCOME_KEY = 'ziya:welcome-seen';
+
+function welcomeSeen(): boolean {
+  try {
+    return sessionStorage.getItem(WELCOME_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export default function StudentPage() {
+  // Har bir yangi tashrifda (brauzer sessiyasida bir marta) avval hikmatli so'z ko'rsatiladi
+  const [quote] = useState(randomQuote);
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeSeen());
+  const enter = useCallback(() => {
+    try {
+      sessionStorage.setItem(WELCOME_KEY, '1');
+    } catch {
+      /* private rejim */
+    }
+    setShowWelcome(false);
+  }, []);
   const today = useMemo(todayTashkent, []);
   const firstWeek = mondayOf(today);
   const [weekStart, setWeekStart] = useState(firstWeek);
@@ -38,12 +62,8 @@ export default function StudentPage() {
 
   return (
     <>
-    <PageBackground
-      src="/bg/student.webp"
-      fallback="#28302f"
-      focus="60% 32%"
-      overlay="bg-linear-to-b from-black/55 via-black/15 to-black/60"
-    />
+    <RotatingBackground images={STUDENT_BACKGROUNDS} />
+    {showWelcome && <WelcomeQuote quote={quote} onEnter={enter} />}
     <div className="relative z-10 mx-auto min-h-dvh max-w-6xl px-4 pb-16">
       <header className="flex items-center justify-between py-5">
         <div className="flex items-center gap-3">

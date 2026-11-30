@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { QuoteText, useStagedReveal } from '../components/Quote';
 import { Alert, Button, Field, Modal, PageBackground, WeekNav, dayLabel, inputClass } from '../components/ui';
+import { QUOTES, randomQuote } from '../lib/quotes';
 import { adminApi, type AdminBooking, type AdminLesson, type Rule, type ScheduleConfig } from '../lib/adminApi';
 import { ApiError, publicApi, type Day, type Slot } from '../lib/api';
 import { WEEKDAYS, addDays, formatFull, formatTime, hhmmToMinutes, minutesToHHMM, mondayOf, todayTashkent } from '../lib/time';
 
-type Tab = 'calendar' | 'bookings' | 'groups' | 'hours' | 'daysoff' | 'telegram';
+type Tab = 'calendar' | 'bookings' | 'groups' | 'hours' | 'daysoff' | 'telegram' | 'quotes';
 
 const TABS: [Tab, string][] = [
   ['calendar', 'Jadval'],
@@ -13,6 +15,7 @@ const TABS: [Tab, string][] = [
   ['hours', 'Ish vaqti'],
   ['daysoff', 'Dam olish'],
   ['telegram', 'Telegram'],
+  ['quotes', 'Hikmatlar'],
 ];
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : 'Xatolik yuz berdi');
@@ -91,6 +94,7 @@ export default function AdminPage() {
             {tab === 'hours' && <HoursTab />}
             {tab === 'daysoff' && <DaysOffTab />}
             {tab === 'telegram' && <TelegramTab />}
+            {tab === 'quotes' && <QuotesTab />}
           </AuthGuard>
         </main>
       </div>
@@ -148,8 +152,9 @@ function Login({ onDone }: { onDone: () => void }) {
     }
   }
   return (
-    <div className="relative z-10 flex min-h-dvh items-center justify-center px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-3xl bg-white/95 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/30 backdrop-blur-md">
+    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10 lg:flex-row lg:gap-16">
+      <LoginQuote />
+      <form onSubmit={submit} className="w-full max-w-sm shrink-0 space-y-4 rounded-3xl bg-white/95 p-7 shadow-2xl shadow-black/50 ring-1 ring-white/30 backdrop-blur-md">
         <div className="text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
           <h1 className="text-lg font-semibold">Admin paneliga kirish</h1>
@@ -162,6 +167,44 @@ function Login({ onDone }: { onDone: () => void }) {
           {busy ? 'Tekshirilmoqda…' : 'Kirish'}
         </Button>
       </form>
+    </div>
+  );
+}
+
+function LoginQuote() {
+  const [quote] = useState(randomQuote);
+  const step = useStagedReveal(3);
+  return (
+    <div className="w-full max-w-md rounded-3xl bg-black/35 p-6 ring-1 ring-white/10 backdrop-blur-md sm:p-8">
+      <div className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-amber-200/80">Ilm haqida hikmat</div>
+      <QuoteText quote={quote} step={step} size="md" />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Hikmatlar (faqat ko'rish)
+function QuotesTab() {
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="font-semibold">Ilm haqida hikmatli so‘zlar</h2>
+        <p className="text-sm text-stone-500">
+          O‘quvchilar saytga kirganda shulardan biri tasodifiy tanlanib, avval o‘zbekcha, keyin koreyscha ko‘rsatiladi.
+        </p>
+      </div>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {QUOTES.map((q) => (
+          <li key={q.ko} className="rounded-2xl border border-stone-200 bg-white p-4">
+            <p lang="uz" className="font-serif text-lg leading-snug text-stone-900">
+              “{q.uz}”
+            </p>
+            <p lang="ko" className="mt-2 break-keep text-stone-700">
+              {q.ko}
+            </p>
+            <p className="mt-2 text-xs text-stone-500">— {q.source}</p>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
